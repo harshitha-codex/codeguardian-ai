@@ -52,7 +52,11 @@ class PythonAnalyzer(BaseAnalyzer):
             ruff_findings = self._run_ruff(file_path, tmp_path, lines)
             findings.extend(ruff_findings)
 
-            # Step 3: Run Bandit security analysis
+            # Step 3: Run Pylint coding errors and style analysis
+            pylint_findings = self._run_pylint(file_path, tmp_path, lines)
+            findings.extend(pylint_findings)
+
+            # Step 4: Run Bandit security analysis
             bandit_findings = self._run_bandit(file_path, tmp_path, lines)
             findings.extend(bandit_findings)
 
@@ -185,6 +189,72 @@ class PythonAnalyzer(BaseAnalyzer):
                             suggested_patch=patch or f"Refactor line {row} according to PEP 8 / Ruff.",
                             validation_test=f"ruff check {original_path} --select {code}",
                             ai_confidence=92
+                        )
+                    )
+        except Exception:
+            pass
+        return findings
+
+    def _run_pylint(self, original_path: str, tmp_path: str, lines: List[str]) -> List[RawFinding]:
+        findings = []
+        tool = get_tool_path("pylint")
+        try:
+            result = subprocess.run(
+                [
+                    tool, 
+                    tmp_path, 
+                    "--output-format=json", 
+                    "--disable=C0114,C0115,C0116,R0903",
+                    "--score=no"
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=8
+            )
+            raw_out = result.stdout.strip()
+            if raw_out:
+                records = json.loads(raw_out)
+                for rec in records:
+                    msg_type = rec.get("type", "convention").lower()
+                    symbol = rec.get("symbol", "pylint-issue")
+                    msg = rec.get("message", "Pylint detected an issue")
+                    line_no = rec.get("line", 1)
+                    col_no = rec.get("column", 0)
+
+                    if msg_type in ("error", "fatal"):
+                        severity = "HIGH"
+                        category = "BUG_RISK"
+                    elif msg_type == "warning":
+                        severity = "MEDIUM"
+                        category = "CODE_SMELL"
+                    elif msg_type == "refactor":
+                        severity = "LOW"
+                        category = "COMPLEXITY"
+                    else:
+                        severity = "INFO"
+                        category = "STYLE"
+
+                    snippet = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
+
+                    findings.append(
+                        RawFinding(
+                            file_path=original_path,
+                            line_start=line_no,
+                            line_end=line_no,
+                            col_start=col_no,
+                            col_end=col_no + 1,
+                            severity=severity,
+                            category=category,
+                            rule_id=f"PYLINT-{symbol.upper()}",
+                            message=f"{msg} ({symbol})",
+                            snippet=snippet.strip(),
+                            engine="pylint",
+                            plain_explanation=f"Pylint detected {msg_type} rule violation '{symbol}': {msg}",
+                            suggested_patch=f"Refactor to satisfy Pylint standard for {symbol}.",
+                            validation_test=f"pylint {original_path} --enable={symbol}",
+                            ai_confidence=90
                         )
                     )
         except Exception:
