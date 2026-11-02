@@ -1,0 +1,24 @@
+# Environments & Dependencies
+.venv/
+venv/
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+
+# Local Data & SQLite DBs
+*.db
+*.db-journal
+*.sqlite3
+scan_workspaces/
+mlops_metrics.jsonl
+mlflow.db
+
+# Environment Secrets
+.env
+
+# Testing & Caches
+.pytest_cache/
+.coverage
+htmlcov/
