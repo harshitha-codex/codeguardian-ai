@@ -40,9 +40,14 @@ class TimeTravelService:
                 "line_start": f.line_start,
                 "severity": f.severity,
                 "category": f.category,
+                "risk_score": getattr(f, "risk_score", 50),
+                "risk_tier": getattr(f, "risk_tier", "MEDIUM"),
+                "risk_rationale": getattr(f, "risk_rationale", None),
+                "risk_factors": getattr(f, "risk_factors", None),
                 "rule_id": f.rule_id,
                 "message": f.message,
                 "snippet": f.snippet,
+                "engine": f.engine,
                 "plain_explanation": f.plain_explanation,
                 "suggested_patch": f.suggested_patch
             }
@@ -50,6 +55,34 @@ class TimeTravelService:
         new_list = [serialize_finding(target_map[fp]) for fp in new_fps]
         resolved_list = [serialize_finding(base_map[fp]) for fp in resolved_fps]
         recurring_list = [serialize_finding(target_map[fp]) for fp in recurring_fps]
+
+        # Calculate regression alert telemetry
+        new_criticals = sum(1 for f in new_list if f["severity"] == "CRITICAL")
+        new_highs = sum(1 for f in new_list if f["severity"] == "HIGH")
+        new_security = sum(1 for f in new_list if f["category"] in ("SECURITY", "SECRET", "SQL_INJECTION"))
+
+        has_regression = (quality_delta < 0) or (new_criticals > 0) or (new_security > 0) or (len(new_list) > 2)
+
+        if new_criticals > 0 or new_security > 0:
+            alert_severity = "CRITICAL_REGRESSION"
+            headline = f"🚨 Critical Regression Alert: {new_security} new security/secret vulnerability(ies) introduced in {target_run.run_number}."
+            recommended_action = "Block deployment immediately and revert commit until critical flaws are addressed."
+        elif quality_delta <= -5.0 or new_highs > 0:
+            alert_severity = "MODERATE_REGRESSION"
+            headline = f"⚠️ Quality Regression Alert: Quality score degraded by {quality_delta} pts ({new_highs} high-impact defect(s))."
+            recommended_action = "Investigate newly introduced issues prior to code review approval."
+        elif len(new_list) > 0:
+            alert_severity = "MINOR_REGRESSION"
+            headline = f"Notice: {len(new_list)} new defect(s) detected compared to baseline {base_run.run_number}."
+            recommended_action = "Triage newly introduced items before sprint completion."
+        elif quality_delta > 0 or len(resolved_list) > 0:
+            alert_severity = "IMPROVEMENT"
+            headline = f"✅ Quality Improved: {len(resolved_list)} issue(s) resolved (+{quality_delta} pts quality boost)."
+            recommended_action = "Code quality trajectory is positive. Ready for merge."
+        else:
+            alert_severity = "STABLE"
+            headline = "Quality metrics remain stable between compared runs."
+            recommended_action = "No code quality changes detected."
 
         return {
             "base_run_id": base_run_id,
@@ -64,9 +97,18 @@ class TimeTravelService:
             "new_findings": new_list,
             "resolved_findings": resolved_list,
             "recurring_findings": recurring_list,
+            "regression_alert": {
+                "has_regression": has_regression,
+                "alert_severity": alert_severity,
+                "headline": headline,
+                "new_security_count": new_security,
+                "new_criticals_count": new_criticals,
+                "quality_delta": quality_delta,
+                "recommended_action": recommended_action
+            },
             "summary": {
-                "regression_detected": quality_delta < 0 or len(new_list) > 0,
-                "verdict": "Improved" if quality_delta > 0 and len(new_list) == 0 else ("Regressed" if quality_delta < 0 else "Neutral")
+                "regression_detected": has_regression,
+                "verdict": "Improved" if quality_delta > 0 and not has_regression else ("Regressed" if has_regression else "Neutral")
             }
         }
 

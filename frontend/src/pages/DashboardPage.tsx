@@ -3,17 +3,21 @@ import { Link } from 'react-router-dom';
 import { 
   ShieldCheck, 
   AlertTriangle, 
-  Clock, 
   CheckCircle2, 
   XCircle, 
+  Clock, 
+  Play, 
   ArrowUpRight, 
   ArrowDownRight, 
   Code2, 
-  Play, 
   TrendingUp, 
   FileCheck2, 
   Bug, 
-  KeyRound
+  KeyRound,
+  ShieldAlert,
+  Wrench,
+  Check,
+  X
 } from 'lucide-react';
 import { 
   PieChart, 
@@ -27,7 +31,7 @@ import {
   YAxis, 
   CartesianGrid 
 } from 'recharts';
-import type { Project, AnalysisRun } from '../types';
+import type { Project, AnalysisRun, TechnicalDebtData, QualityGateData } from '../types';
 import { apiRequest } from '../api/client';
 
 interface DashboardPageProps {
@@ -37,6 +41,8 @@ interface DashboardPageProps {
 export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
   const [runs, setRuns] = useState<AnalysisRun[]>([]);
   const [latestRun, setLatestRun] = useState<AnalysisRun | null>(null);
+  const [techDebt, setTechDebt] = useState<TechnicalDebtData | null>(null);
+  const [qualityGate, setQualityGate] = useState<QualityGateData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,13 +56,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
     setIsLoading(true);
     setError(null);
     try {
-      const runList = await apiRequest<AnalysisRun[]>(`/projects/${project.id}/runs`);
+      const [runList, debtData, gateData] = await Promise.all([
+        apiRequest<AnalysisRun[]>(`/projects/${project.id}/runs`),
+        apiRequest<TechnicalDebtData>(`/projects/${project.id}/debt`).catch(() => null),
+        apiRequest<QualityGateData>(`/projects/${project.id}/quality-gate`).catch(() => null),
+      ]);
+
       setRuns(runList);
       if (runList.length > 0) {
         setLatestRun(runList[0]);
       } else {
         setLatestRun(null);
       }
+      setTechDebt(debtData);
+      setQualityGate(gateData);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch project analysis data');
     } finally {
@@ -68,6 +81,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
     if (score >= 80) return { text: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30' };
     if (score >= 60) return { text: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/30' };
     return { text: 'text-rose-400', bg: 'bg-rose-500/10', border: 'border-rose-500/30' };
+  };
+
+  const getGradeColor = (grade: string) => {
+    switch (grade) {
+      case 'A': return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40';
+      case 'B': return 'bg-blue-500/20 text-blue-400 border-blue-500/40';
+      case 'C': return 'bg-amber-500/20 text-amber-400 border-amber-500/40';
+      case 'D': return 'bg-orange-500/20 text-orange-400 border-orange-500/40';
+      default: return 'bg-rose-500/20 text-rose-400 border-rose-500/40';
+    }
   };
 
   const qualityColor = getScoreColor(latestRun?.quality_score ?? 100);
@@ -88,9 +111,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
     count
   })) : [];
 
-  const qualityGatePassed = latestRun 
-    ? (latestRun.critical_count === 0 && latestRun.quality_score >= (project?.quality_gate_settings?.min_quality_score ?? 80))
-    : true;
+  const isGateBlocked = qualityGate?.release_verdict === 'DEPLOYMENT_BLOCKED';
 
   if (isLoading) {
     return (
@@ -115,7 +136,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Real-time static code metrics, security posture, and quality gate telemetry for <span className="text-slate-200 font-semibold">{project?.name}</span>.
+            Real-time static code metrics, risk prioritization, release readiness, and technical debt telemetry for <span className="text-slate-200 font-semibold">{project?.name}</span>.
           </p>
         </div>
         <div className="flex items-center space-x-3">
@@ -140,6 +161,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center space-x-3">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {/* Release Readiness Regression Alert Banner (if deployment is blocked) */}
+      {isGateBlocked && (
+        <div className="p-5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start space-x-3.5">
+            <div className="p-2 rounded-lg bg-rose-500/20 text-rose-400 shrink-0">
+              <ShieldAlert className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-white">Quality Gate Trigger: Deployment Blocked</span>
+                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                  {qualityGate?.failed_count} RULES FAILED
+                </span>
+              </div>
+              <p className="text-xs text-rose-200/90 mt-1">
+                {qualityGate?.summary || 'The current code version fails mandatory release thresholds and cannot be deployed safely.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/findings"
+            className="px-4 py-2 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-500 text-white shrink-0 transition flex items-center gap-1.5 self-start md:self-auto"
+          >
+            Fix Blocking Flaws &rarr;
+          </Link>
         </div>
       )}
 
@@ -221,21 +270,153 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
         {/* Quality Gate Status */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden group hover:border-slate-700 transition">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Quality Gate</span>
-            <div className={`p-2 rounded-lg ${qualityGatePassed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Release Gate</span>
+            <div className={`p-2 rounded-lg ${qualityGate?.release_verdict === 'READY_FOR_DEPLOYMENT' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
               <FileCheck2 className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline space-x-2">
-            <span className={`text-2xl font-bold tracking-tight ${qualityGatePassed ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {qualityGatePassed ? 'PASSED' : 'FAILED'}
+            <span className={`text-xl font-black tracking-tight ${qualityGate?.release_verdict === 'READY_FOR_DEPLOYMENT' ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {qualityGate?.release_verdict === 'READY_FOR_DEPLOYMENT' ? 'READY' : 'BLOCKED'}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            {qualityGatePassed 
-              ? 'Meets release standards (0 critical flaws)' 
-              : 'Blocked by critical vulnerabilities or low score'}
+          <p className="text-[11px] text-slate-400 mt-2 truncate">
+            {qualityGate?.summary || 'Evaluates 5 release policy rules'}
           </p>
+        </div>
+      </div>
+
+      {/* Feature 4 & 3: Quality Gate Checklist & Technical Debt Tracker */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Quality Gate Release Readiness Card */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-4">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                <FileCheck2 className="w-5 h-5 text-indigo-400" />
+                Quality Gate & Release Readiness
+              </h3>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                qualityGate?.release_verdict === 'READY_FOR_DEPLOYMENT'
+                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                  : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+              }`}>
+                {qualityGate?.release_verdict?.replace(/_/g, ' ') || 'EVALUATING'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Automated policy verification against predefined release thresholds before code merges or production deployment.
+            </p>
+          </div>
+
+          {/* Rule Breakdown Checklist */}
+          <div className="space-y-2.5 divide-y divide-slate-800/60">
+            {qualityGate?.rules && qualityGate.rules.length > 0 ? (
+              qualityGate.rules.map((rule) => (
+                <div key={rule.id} className="pt-2.5 first:pt-0 flex items-center justify-between text-xs">
+                  <div className="flex items-center space-x-2.5">
+                    <div className={`p-1 rounded-full ${rule.passed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                      {rule.passed ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-slate-200">{rule.name}</span>
+                      <p className="text-[11px] text-slate-500">{rule.reason}</p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 ml-4 font-mono">
+                    <span className={`font-bold ${rule.passed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {rule.actual}
+                    </span>
+                    <span className="text-slate-500 text-[10px] block">Req: {rule.threshold}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-slate-500 py-4 text-center">Run an analysis scan to evaluate quality gate rules.</p>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+            <span>Evaluation Run: {qualityGate?.run_number || 'N/A'}</span>
+            <span className="font-semibold text-slate-300">
+              {qualityGate?.failed_count === 0 ? 'All 5 checks passed' : `${qualityGate?.failed_count} check(s) blocking deployment`}
+            </span>
+          </div>
+        </div>
+
+        {/* Technical Debt Tracker Card */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-4">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                <Wrench className="w-5 h-5 text-amber-400" />
+                Technical Debt & Maintainability
+              </h3>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">Rating:</span>
+                <span className={`px-2.5 py-0.5 rounded text-xs font-black border ${getGradeColor(techDebt?.maintainability_rating || 'A')}`}>
+                  GRADE {techDebt?.maintainability_rating || 'A'}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">
+              Quantifies developer remediation hours, recurring code smells, and quality velocity trends over time.
+            </p>
+          </div>
+
+          {/* Key Debt Stats */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-slate-950/70 p-3 rounded-lg border border-slate-800 text-center">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Remediation Debt</span>
+              <span className="text-xl font-extrabold text-white mt-1 block">
+                {techDebt ? `${techDebt.total_debt_hours}h` : '0h'}
+              </span>
+              <span className="text-[10px] text-slate-500 block">Est. dev hours</span>
+            </div>
+
+            <div className="bg-slate-950/70 p-3 rounded-lg border border-slate-800 text-center">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Debt Velocity</span>
+              <span className={`text-xs font-bold mt-2 block ${
+                techDebt?.velocity_verdict === 'DECREASING_DEBT' ? 'text-emerald-400' :
+                techDebt?.velocity_verdict === 'ACCUMULATING_DEBT' ? 'text-rose-400' : 'text-slate-300'
+              }`}>
+                {techDebt?.velocity_verdict === 'DECREASING_DEBT' ? '↓ Decreasing' :
+                 techDebt?.velocity_verdict === 'ACCUMULATING_DEBT' ? '↑ Accumulating' : '→ Stable'}
+              </span>
+              <span className="text-[10px] text-slate-500 block">Sprint trend</span>
+            </div>
+
+            <div className="bg-slate-950/70 p-3 rounded-lg border border-slate-800 text-center">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Recurring Defects</span>
+              <span className="text-xl font-extrabold text-amber-400 mt-1 block">
+                {techDebt?.recurring_findings || 0}
+              </span>
+              <span className="text-[10px] text-slate-500 block">Persisting issues</span>
+            </div>
+          </div>
+
+          {/* Debt Breakdown by Category */}
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between text-slate-300">
+              <span className="flex items-center gap-1.5"><KeyRound className="w-3.5 h-3.5 text-rose-400" /> Security Remediation:</span>
+              <span className="font-mono font-semibold text-rose-400">{techDebt?.category_breakdown?.security_debt_hours || 0}h</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-300">
+              <span className="flex items-center gap-1.5"><Bug className="w-3.5 h-3.5 text-amber-400" /> Architecture & Smells:</span>
+              <span className="font-mono font-semibold text-amber-400">{((techDebt?.category_breakdown?.architecture_hours || 0) + (techDebt?.category_breakdown?.code_smell_hours || 0)).toFixed(1)}h</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-300">
+              <span className="flex items-center gap-1.5"><Code2 className="w-3.5 h-3.5 text-slate-400" /> Style & Conventions:</span>
+              <span className="font-mono font-semibold text-slate-400">{techDebt?.category_breakdown?.style_hours || 0}h</span>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+            <span>Open: {techDebt?.open_findings || 0} • Resolved: {techDebt?.resolved_findings || 0}</span>
+            <Link to="/findings" className="text-indigo-400 hover:text-indigo-300 font-semibold">
+              View remediation roadmap &rarr;
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -328,7 +509,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
           </div>
 
           <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-            <span>Analyzers: Ruff, Bandit, SQLFluff, Secret Entropy</span>
+            <span>Analyzers: AST, Ruff, Pylint, Bandit, SQLFluff, Secret Entropy</span>
             <Link to="/findings" className="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
               Inspect all findings &rarr;
             </Link>

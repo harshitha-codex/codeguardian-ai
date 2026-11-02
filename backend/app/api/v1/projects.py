@@ -8,6 +8,8 @@ from app.models.project import Project
 from app.models.run import AnalysisRun
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse
 from app.schemas.analysis import AnalysisRunResponse
+from app.services.tech_debt_service import tech_debt_service
+from app.services.quality_gate import quality_gate_service
 from app.api.v1.auth import get_current_user
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -150,3 +152,28 @@ def get_project_runs(
 
     runs = db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).order_by(AnalysisRun.created_at.desc()).all()
     return runs
+
+@router.get("/{project_id}/debt")
+def get_project_technical_debt(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return tech_debt_service.calculate_project_debt(db, project_id)
+
+@router.get("/{project_id}/quality-gate")
+def get_project_quality_gate(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    try:
+        return quality_gate_service.evaluate_gate(db, project_id)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))

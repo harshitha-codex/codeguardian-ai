@@ -19,6 +19,10 @@ class FindingResponse(BaseModel):
     message: str
     snippet: Optional[str] = None
     engine: str
+    risk_score: Optional[int] = 50
+    risk_tier: Optional[str] = "MEDIUM"
+    risk_rationale: Optional[str] = None
+    risk_factors: Optional[List[str]] = None
     plain_explanation: Optional[str] = None
     suggested_patch: Optional[str] = None
     validation_test: Optional[str] = None

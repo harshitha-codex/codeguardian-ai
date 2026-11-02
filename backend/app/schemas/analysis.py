@@ -43,10 +43,16 @@ class AnalysisRunResponse(BaseModel):
 class TimeTravelDiffResponse(BaseModel):
     base_run_id: str
     target_run_id: str
+    base_run_number: Optional[str] = None
+    target_run_number: Optional[str] = None
     quality_score_delta: float
     security_score_delta: float
+    new_count: Optional[int] = 0
+    resolved_count: Optional[int] = 0
+    recurring_count: Optional[int] = 0
     new_findings: List[Dict[str, Any]]
     resolved_findings: List[Dict[str, Any]]
     recurring_findings: List[Dict[str, Any]]
+    regression_alert: Optional[Dict[str, Any]] = None
     summary: Dict[str, Any]
 

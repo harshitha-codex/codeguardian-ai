@@ -16,6 +16,7 @@ from app.services.analyzers.sql_analyzer import SQLAnalyzer
 from app.services.analyzers.javascript_analyzer import JavaScriptAnalyzer
 from app.services.analyzers.multi_lang_analyzer import MultiLangAnalyzer
 from app.services.scoring import ScoringEngine
+from app.services.risk_engine import risk_engine
 from app.core.config import settings
 
 class AnalysisOrchestrator:
@@ -95,6 +96,14 @@ class AnalysisOrchestrator:
         db.flush()
 
         for rf in metrics["unique_findings"]:
+            risk_info = risk_engine.evaluate_risk(
+                severity=rf.severity,
+                category=rf.category,
+                file_path=rf.file_path,
+                snippet=rf.snippet or "",
+                message=rf.message,
+                rule_id=rf.rule_id
+            )
             db_finding = Finding(
                 run_id=run.id,
                 fingerprint=rf.fingerprint,
@@ -105,6 +114,10 @@ class AnalysisOrchestrator:
                 col_end=rf.col_end,
                 severity=rf.severity,
                 category=rf.category,
+                risk_score=risk_info["risk_score"],
+                risk_tier=risk_info["risk_tier"],
+                risk_rationale=risk_info["risk_rationale"],
+                risk_factors=risk_info["risk_factors"],
                 rule_id=rf.rule_id,
                 cwe_id=rf.cwe_id,
                 owasp_category=rf.owasp_category,
@@ -193,6 +206,14 @@ class AnalysisOrchestrator:
         db.flush()
 
         for rf in metrics["unique_findings"]:
+            risk_info = risk_engine.evaluate_risk(
+                severity=rf.severity,
+                category=rf.category,
+                file_path=rf.file_path,
+                snippet=rf.snippet or "",
+                message=rf.message,
+                rule_id=rf.rule_id
+            )
             db_finding = Finding(
                 run_id=run.id,
                 fingerprint=rf.fingerprint,
@@ -203,6 +224,10 @@ class AnalysisOrchestrator:
                 col_end=rf.col_end,
                 severity=rf.severity,
                 category=rf.category,
+                risk_score=risk_info["risk_score"],
+                risk_tier=risk_info["risk_tier"],
+                risk_rationale=risk_info["risk_rationale"],
+                risk_factors=risk_info["risk_factors"],
                 rule_id=rf.rule_id,
                 cwe_id=rf.cwe_id,
                 owasp_category=rf.owasp_category,

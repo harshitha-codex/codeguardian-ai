@@ -49,6 +49,10 @@ export interface Finding {
   col_end: number;
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
   category: 'SYNTAX' | 'SECURITY' | 'SECRET' | 'SQL_INJECTION' | 'CODE_SMELL' | 'STYLE' | 'COMPLEXITY' | 'BUG_RISK';
+  risk_score?: number;
+  risk_tier?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  risk_rationale?: string;
+  risk_factors?: string[];
   rule_id: string;
   cwe_id?: string;
   owasp_category?: string;
@@ -107,6 +111,79 @@ export interface TimeTravelDiff {
     regression_detected: boolean;
     verdict: string;
   };
+  regression_alert?: {
+    has_regression: boolean;
+    alert_severity: 'CRITICAL_REGRESSION' | 'MODERATE_REGRESSION' | 'MINOR_REGRESSION' | 'IMPROVEMENT' | 'STABLE';
+    headline: string;
+    new_security_count: number;
+    new_criticals_count: number;
+    quality_delta: number;
+    recommended_action: string;
+  };
+}
+
+export interface TechnicalDebtData {
+  project_id: string;
+  has_data: boolean;
+  total_debt_hours: number;
+  maintainability_rating: 'A' | 'B' | 'C' | 'D' | 'F';
+  debt_velocity_hours: number;
+  velocity_verdict: 'DECREASING_DEBT' | 'ACCUMULATING_DEBT' | 'STABLE';
+  open_findings: number;
+  recurring_findings: number;
+  resolved_findings: number;
+  category_breakdown: {
+    security_debt_hours: number;
+    architecture_hours: number;
+    code_smell_hours: number;
+    style_hours: number;
+  };
+  remediation_roadmap: Array<{
+    id: string;
+    file_path: string;
+    line: number;
+    rule_id: string;
+    message: string;
+    severity: string;
+    debt_hours: number;
+    risk_score: number;
+    suggested_action: string;
+  }>;
+}
+
+export interface QualityGateData {
+  project_id: string;
+  run_id?: string;
+  run_number?: string;
+  has_run: boolean;
+  overall_status: 'PASSED' | 'FAILED' | 'PENDING';
+  release_verdict: 'READY_FOR_DEPLOYMENT' | 'DEPLOYMENT_BLOCKED' | 'AWAITING_FIRST_SCAN';
+  summary: string;
+  failed_count: number;
+  rules: Array<{
+    id: string;
+    name: string;
+    threshold: string;
+    actual: string;
+    passed: boolean;
+    severity: string;
+    reason: string;
+  }>;
+}
+
+export interface CodeReviewResult {
+  file_name: string;
+  verdict: 'APPROVED' | 'REQUEST_CHANGES' | 'COMMENT_ONLY';
+  verdict_headline: string;
+  summary: string;
+  bugs_and_edge_cases: string[];
+  security_concerns: string[];
+  readability_and_style: string[];
+  maintainability_and_architecture: string[];
+  review_markdown: string;
+  run_id?: string;
+  quality_score?: number;
+  security_score?: number;
 }
 
 export interface ScreenshotResult {

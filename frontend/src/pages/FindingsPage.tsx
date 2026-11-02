@@ -32,6 +32,8 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [severityFilter, setSeverityFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [riskFilter, setRiskFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'risk' | 'severity' | 'file'>('risk');
 
   // AI Drawer state
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
@@ -119,6 +121,7 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
   const filteredFindings = findings.filter((f) => {
     if (severityFilter !== 'ALL' && f.severity !== severityFilter) return false;
     if (categoryFilter !== 'ALL' && f.category !== categoryFilter) return false;
+    if (riskFilter !== 'ALL' && (f.risk_tier || 'MEDIUM') !== riskFilter) return false;
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       const matchMsg = f.message.toLowerCase().includes(query);
@@ -127,6 +130,17 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
       return matchMsg || matchFile || matchRule;
     }
     return true;
+  });
+
+  const sortedFindings = [...filteredFindings].sort((a, b) => {
+    if (sortBy === 'risk') {
+      return (b.risk_score ?? 50) - (a.risk_score ?? 50);
+    }
+    if (sortBy === 'severity') {
+      const order: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1, INFO: 0 };
+      return (order[b.severity] || 0) - (order[a.severity] || 0);
+    }
+    return a.file_path.localeCompare(b.file_path);
   });
 
   const getSeverityBadge = (severity: string) => {
@@ -218,6 +232,32 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
               <option value="CODE_SMELL">Code Smells</option>
             </select>
           </div>
+
+          <div>
+            <select
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value)}
+              className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
+            >
+              <option value="ALL">All Risk Tiers</option>
+              <option value="CRITICAL">Critical Risk (80-100)</option>
+              <option value="HIGH">High Risk (60-79)</option>
+              <option value="MEDIUM">Medium Risk (40-59)</option>
+              <option value="LOW">Low Risk (&lt;40)</option>
+            </select>
+          </div>
+
+          <div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="bg-indigo-950/60 border border-indigo-700/60 rounded-lg px-3 py-2 text-xs text-indigo-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
+            >
+              <option value="risk">Sort: Risk Score (Highest First)</option>
+              <option value="severity">Sort: Severity</option>
+              <option value="file">Sort: File Path</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -227,7 +267,7 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
           <div className="w-8 h-8 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin mx-auto mb-3" />
           Loading findings & diagnostic reports...
         </div>
-      ) : filteredFindings.length === 0 ? (
+      ) : sortedFindings.length === 0 ? (
         <div className="p-12 border border-dashed border-slate-800 rounded-xl text-center">
           <ShieldCheck className="w-12 h-12 text-emerald-400 mx-auto mb-3 opacity-80" />
           <h3 className="text-base font-bold text-white">No Issues Detected</h3>
@@ -236,16 +276,42 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredFindings.map((finding) => (
+        <div className="space-y-4">
+          {sortedFindings.map((finding) => (
             <div
               key={finding.id}
-              className={`bg-slate-900 border rounded-xl p-5 transition space-y-3 ${
+              className={`bg-slate-900 border rounded-xl p-5 transition space-y-3.5 ${
                 finding.is_suppressed
                   ? 'border-slate-800/40 opacity-60'
+                  : (finding.risk_score ?? 50) >= 80 
+                  ? 'border-rose-500/30 hover:border-rose-500/50 shadow-lg shadow-rose-950/20'
                   : 'border-slate-800 hover:border-slate-700'
               }`}
             >
+              {/* Intelligent Risk Prioritization Pill & Indicators */}
+              <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2.5 py-1 rounded text-xs font-bold tracking-tight ${
+                    (finding.risk_score ?? 50) >= 80 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
+                    (finding.risk_score ?? 50) >= 60 ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' :
+                    (finding.risk_score ?? 50) >= 40 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                    'bg-slate-800 text-slate-300'
+                  }`}>
+                    Priority Risk: {finding.risk_score ?? 50} / 100 • {finding.risk_tier ?? 'MEDIUM'}
+                  </span>
+                  {finding.risk_factors?.map((f, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded text-[10px] bg-slate-900 border border-slate-700 text-slate-400 font-mono">
+                      {f}
+                    </span>
+                  ))}
+                </div>
+                {finding.risk_rationale && (
+                  <span className="text-[11px] text-slate-400 italic">
+                    {finding.risk_rationale}
+                  </span>
+                )}
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`px-2.5 py-0.5 rounded text-[10px] tracking-wide uppercase ${getSeverityBadge(finding.severity)}`}>

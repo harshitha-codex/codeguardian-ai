@@ -28,6 +28,12 @@ class Finding(Base):
     snippet = Column(Text, nullable=True)  # Secrets must be redacted here!
     engine = Column(String(50), nullable=False)  # ruff, bandit, sqlfluff, regex_secret, ast_parser, eslint
     
+    # Intelligent Risk Prioritization
+    risk_score = Column(Integer, default=50, nullable=False, index=True)  # 0 to 100
+    risk_tier = Column(String(20), default="MEDIUM", nullable=False)     # CRITICAL, HIGH, MEDIUM, LOW
+    risk_rationale = Column(Text, nullable=True)                          # Human-readable risk justification
+    risk_factors = Column(JSON, nullable=True)                            # Exploitability indicators
+
     # AI Explanation & Remediation
     plain_explanation = Column(Text, nullable=True)
     suggested_patch = Column(Text, nullable=True)

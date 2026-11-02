@@ -12,8 +12,10 @@ from app.models.run import AnalysisRun
 from app.models.finding import Finding
 from app.schemas.analysis import AnalysisTriggerRequest, AnalysisRunResponse
 from app.schemas.finding import FindingResponse
+from pydantic import BaseModel
 from app.services.orchestrator import orchestrator
 from app.services.mlops_service import mlops_service
+from app.services.ai_assistant import ai_assistant_service
 from app.api.v1.auth import get_current_user
 
 router = APIRouter(prefix="/analysis", tags=["Analysis"])
@@ -59,6 +61,42 @@ async def trigger_analysis(
     )
 
     return run
+
+class CodeReviewRequest(BaseModel):
+    project_id: str
+    code: str
+    file_name: Optional[str] = "snippet.py"
+    language: Optional[str] = "python"
+
+@router.post("/review")
+async def review_code_change(
+    req: CodeReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    project = db.query(Project).filter(Project.id == req.project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    # Run quick analysis to feed real static findings into AI Review
+    run = await orchestrator.analyze_snippet(
+        db=db,
+        project_id=req.project_id,
+        code=req.code,
+        language=req.language or "python"
+    )
+
+    findings = db.query(Finding).filter(Finding.run_id == run.id).all()
+    review = ai_assistant_service.generate_code_review(
+        code=req.code,
+        file_name=req.file_name or "snippet.py",
+        language=req.language or "python",
+        findings=findings
+    )
+    review["run_id"] = run.id
+    review["quality_score"] = run.quality_score
+    review["security_score"] = run.security_score
+    return review
 
 @router.post("/upload", response_model=AnalysisRunResponse)
 async def upload_code_archive(

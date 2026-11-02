@@ -9,7 +9,9 @@ import {
   RefreshCw, 
   ArrowUpRight, 
   ArrowDownRight, 
-  FileCode
+  FileCode,
+  ShieldAlert,
+  ShieldCheck
 } from 'lucide-react';
 import type { Project, AnalysisRun, TimeTravelDiff, Finding } from '../types';
 import { apiRequest } from '../api/client';
@@ -74,6 +76,36 @@ export const TimeTravelPage: React.FC<TimeTravelPageProps> = ({ project }) => {
     }
   };
 
+  const getAlertStyle = (severity: string) => {
+    switch (severity) {
+      case 'CRITICAL_REGRESSION':
+        return {
+          bg: 'bg-rose-500/10 border-rose-500/40 text-rose-300',
+          badge: 'bg-rose-500/20 text-rose-400 border border-rose-500/40',
+          icon: <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0" />
+        };
+      case 'MODERATE_REGRESSION':
+      case 'MINOR_REGRESSION':
+        return {
+          bg: 'bg-amber-500/10 border-amber-500/40 text-amber-300',
+          badge: 'bg-amber-500/20 text-amber-400 border border-amber-500/40',
+          icon: <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0" />
+        };
+      case 'IMPROVEMENT':
+        return {
+          bg: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300',
+          badge: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40',
+          icon: <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
+        };
+      default:
+        return {
+          bg: 'bg-slate-800/60 border-slate-700 text-slate-300',
+          badge: 'bg-slate-800 text-slate-400 border border-slate-700',
+          icon: <CheckCircle2 className="w-6 h-6 text-slate-400 shrink-0" />
+        };
+    }
+  };
+
   const renderFindingCard = (finding: Finding, type: 'new' | 'resolved' | 'recurring') => (
     <div
       key={finding.id}
@@ -98,6 +130,16 @@ export const TimeTravelPage: React.FC<TimeTravelPageProps> = ({ project }) => {
           >
             {finding.severity}
           </span>
+          {finding.risk_tier && (
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+              finding.risk_tier === 'CRITICAL' ? 'bg-rose-500/30 text-rose-300' :
+              finding.risk_tier === 'HIGH' ? 'bg-orange-500/30 text-orange-300' :
+              finding.risk_tier === 'MEDIUM' ? 'bg-yellow-500/30 text-yellow-300' :
+              'bg-slate-800 text-slate-400'
+            }`}>
+              Risk {finding.risk_score ? Math.round(finding.risk_score) : 0} • {finding.risk_tier}
+            </span>
+          )}
           <span className="font-mono text-slate-400">{finding.category}</span>
           {finding.cwe_id && (
             <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 font-mono text-[10px]">
@@ -140,10 +182,10 @@ export const TimeTravelPage: React.FC<TimeTravelPageProps> = ({ project }) => {
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
             <History className="w-6 h-6 text-indigo-400" />
-            Time-Travel Code Quality Diff
+            Time-Travel Code Quality Diff & Regression Intelligence
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Compare quality scores, defect regressions, and remediation progress between any two historical analysis runs.
+            Compare quality scores, defect regressions, risk changes, and remediation progress between any two historical analysis runs.
           </p>
         </div>
       </div>
@@ -227,6 +269,39 @@ export const TimeTravelPage: React.FC<TimeTravelPageProps> = ({ project }) => {
       {/* Comparison Results */}
       {diffResult && (
         <div className="space-y-6">
+          {/* Feature 5: Code Quality Regression Alert Banner */}
+          {diffResult.regression_alert && (
+            <div className={`p-5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${getAlertStyle(diffResult.regression_alert.alert_severity).bg}`}>
+              <div className="flex items-start space-x-3.5">
+                {getAlertStyle(diffResult.regression_alert.alert_severity).icon}
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-sm font-bold text-white">{diffResult.regression_alert.headline}</span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${getAlertStyle(diffResult.regression_alert.alert_severity).badge}`}>
+                      {diffResult.regression_alert.alert_severity.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 mt-1">
+                    Action: {diffResult.regression_alert.recommended_action}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-4 shrink-0 text-xs font-mono self-start md:self-auto">
+                {diffResult.regression_alert.new_security_count > 0 && (
+                  <span className="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30">
+                    +{diffResult.regression_alert.new_security_count} New Security Flaws
+                  </span>
+                )}
+                <span className="text-slate-400">
+                  Score Δ: <span className={diffResult.quality_score_delta >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                    {diffResult.quality_score_delta >= 0 ? `+${diffResult.quality_score_delta.toFixed(1)}` : diffResult.quality_score_delta.toFixed(1)}
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Score Delta */}

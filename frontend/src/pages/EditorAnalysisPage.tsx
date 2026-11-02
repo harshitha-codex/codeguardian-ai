@@ -9,9 +9,18 @@ import {
   AlertTriangle, 
   RefreshCw, 
   FolderArchive, 
-  ArrowRight
+  ArrowRight,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  MessageSquare,
+  ShieldAlert,
+  Bug,
+  BookOpen,
+  Wrench,
+  X
 } from 'lucide-react';
-import type { Project, AnalysisRun } from '../types';
+import type { Project, AnalysisRun, CodeReviewResult } from '../types';
 import { apiRequest } from '../api/client';
 
 interface EditorAnalysisPageProps {
@@ -111,6 +120,10 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
   const [scanResult, setScanResult] = useState<AnalysisRun | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // AI Code Review state
+  const [isReviewing, setIsReviewing] = useState<boolean>(false);
+  const [reviewResult, setReviewResult] = useState<CodeReviewResult | null>(null);
+
   const handlePresetChange = (presetKey: string) => {
     setSelectedPreset(presetKey);
     const preset = SAMPLE_PRESETS[presetKey];
@@ -118,6 +131,7 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
       setCode(preset.code);
       setFileName(preset.file);
       setLanguage(preset.lang);
+      setReviewResult(null);
     }
   };
 
@@ -144,6 +158,28 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
       setErrorMessage(err.message || 'Analysis run failed');
     } finally {
       setIsScanning(false);
+    }
+  };
+
+  const handleAiReview = async () => {
+    if (!project) return;
+    setIsReviewing(true);
+    setErrorMessage(null);
+    try {
+      const response = await apiRequest<CodeReviewResult>('/analysis/review', {
+        method: 'POST',
+        body: JSON.stringify({
+          project_id: project.id,
+          file_name: fileName,
+          code: code,
+          language: language,
+        }),
+      });
+      setReviewResult(response);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'AI Code Review failed');
+    } finally {
+      setIsReviewing(false);
     }
   };
 
@@ -197,6 +233,29 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
     }
   };
 
+  const getVerdictStyle = (verdict: string) => {
+    switch (verdict) {
+      case 'APPROVED':
+        return {
+          bg: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
+          badge: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40',
+          icon: <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+        };
+      case 'REQUEST_CHANGES':
+        return {
+          bg: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
+          badge: 'bg-rose-500/20 text-rose-400 border border-rose-500/40',
+          icon: <XCircle className="w-5 h-5 text-rose-400" />
+        };
+      default:
+        return {
+          bg: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+          badge: 'bg-amber-500/20 text-amber-400 border border-amber-500/40',
+          icon: <MessageSquare className="w-5 h-5 text-amber-400" />
+        };
+    }
+  };
+
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
       {/* Top Banner */}
@@ -204,10 +263,10 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
             <FileCode className="w-6 h-6 text-indigo-400" />
-            Interactive Code Analysis Engine
+            Interactive Code Analysis & AI Review
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Analyze single files, complete repositories, or GitHub projects with native AST, Ruff, Bandit, and Secret entropy scanning.
+            Analyze single files, complete repositories, or GitHub projects with native AST, Ruff, Pylint, Bandit, and Staff AI Code Reviews.
           </p>
         </div>
 
@@ -294,7 +353,7 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
                   onChange={(e) => setLanguage(e.target.value)}
                   className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
-                  <option value="python">Python (AST + Ruff + Bandit)</option>
+                  <option value="python">Python (AST + Ruff + Pylint + Bandit)</option>
                   <option value="javascript">JavaScript (XSS + Security)</option>
                   <option value="typescript">TypeScript</option>
                   <option value="sql">SQL (SQLFluff + SQLi Rules)</option>
@@ -305,27 +364,52 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
               </div>
             </div>
 
-            <button
-              onClick={handleEditorScan}
-              disabled={isScanning}
-              className={`px-5 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-2 text-white shadow-lg ${
-                isScanning
-                  ? 'bg-indigo-700 cursor-not-allowed opacity-80'
-                  : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
-              }`}
-            >
-              {isScanning ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  Running Analyzers...
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4 fill-current" />
-                  Run CodeGuardian Scan
-                </>
-              )}
-            </button>
+            {/* Action Buttons */}
+            <div className="flex items-center space-x-2.5">
+              <button
+                onClick={handleAiReview}
+                disabled={isReviewing || isScanning}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${
+                  isReviewing
+                    ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
+                    : 'bg-indigo-950/80 hover:bg-indigo-900 border-indigo-700 text-indigo-300 hover:text-white shadow'
+                }`}
+              >
+                {isReviewing ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Reviewing Diff...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                    AI Staff Code Review
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleEditorScan}
+                disabled={isScanning || isReviewing}
+                className={`px-5 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-2 text-white shadow-lg ${
+                  isScanning
+                    ? 'bg-indigo-700 cursor-not-allowed opacity-80'
+                    : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
+                }`}
+              >
+                {isScanning ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Running Analyzers...
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    Run CodeGuardian Scan
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Monaco Editor Container */}
@@ -356,26 +440,143 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
         </div>
       )}
 
+      {/* Feature 2: AI Code Review Assistant Panel */}
+      {reviewResult && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl space-y-5 animate-in fade-in duration-300">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+            <div className="flex items-center space-x-3">
+              {getVerdictStyle(reviewResult.verdict).icon}
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-white tracking-tight">Staff AI Code Review</h3>
+                  <span className={`px-2.5 py-0.5 rounded text-xs font-black ${getVerdictStyle(reviewResult.verdict).badge}`}>
+                    {reviewResult.verdict.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-0.5 font-medium">
+                  {reviewResult.verdict_headline}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setReviewResult(null)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition self-end sm:self-auto"
+              title="Close review"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+            <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px] block mb-1">Executive Summary</span>
+            {reviewResult.summary}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Bugs & Edge Cases */}
+            <div className="bg-slate-950/60 rounded-xl p-4 border border-slate-800 space-y-2">
+              <h4 className="text-xs font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Bug className="w-3.5 h-3.5" />
+                Bugs & Potential Defects ({reviewResult.bugs_and_edge_cases?.length || 0})
+              </h4>
+              <ul className="text-xs text-slate-300 space-y-1.5 pl-3 list-disc">
+                {reviewResult.bugs_and_edge_cases && reviewResult.bugs_and_edge_cases.length > 0 ? (
+                  reviewResult.bugs_and_edge_cases.map((bug, i) => (
+                    <li key={i} className="leading-snug">{bug}</li>
+                  ))
+                ) : (
+                  <li className="text-slate-500 list-none">Zero algorithmic bugs detected.</li>
+                )}
+              </ul>
+            </div>
+
+            {/* Security Concerns */}
+            <div className="bg-slate-950/60 rounded-xl p-4 border border-slate-800 space-y-2">
+              <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                Security & Attack Vectors ({reviewResult.security_concerns?.length || 0})
+              </h4>
+              <ul className="text-xs text-slate-300 space-y-1.5 pl-3 list-disc">
+                {reviewResult.security_concerns && reviewResult.security_concerns.length > 0 ? (
+                  reviewResult.security_concerns.map((sec, i) => (
+                    <li key={i} className="leading-snug">{sec}</li>
+                  ))
+                ) : (
+                  <li className="text-slate-500 list-none">No obvious security risks identified.</li>
+                )}
+              </ul>
+            </div>
+
+            {/* Readability & Style */}
+            <div className="bg-slate-950/60 rounded-xl p-4 border border-slate-800 space-y-2">
+              <h4 className="text-xs font-bold text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                Readability & Formatting ({reviewResult.readability_and_style?.length || 0})
+              </h4>
+              <ul className="text-xs text-slate-300 space-y-1.5 pl-3 list-disc">
+                {reviewResult.readability_and_style && reviewResult.readability_and_style.length > 0 ? (
+                  reviewResult.readability_and_style.map((item, i) => (
+                    <li key={i} className="leading-snug">{item}</li>
+                  ))
+                ) : (
+                  <li className="text-slate-500 list-none">Follows standard formatting conventions.</li>
+                )}
+              </ul>
+            </div>
+
+            {/* Maintainability & Architecture */}
+            <div className="bg-slate-950/60 rounded-xl p-4 border border-slate-800 space-y-2">
+              <h4 className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5" />
+                Architecture & Maintainability ({reviewResult.maintainability_and_architecture?.length || 0})
+              </h4>
+              <ul className="text-xs text-slate-300 space-y-1.5 pl-3 list-disc">
+                {reviewResult.maintainability_and_architecture && reviewResult.maintainability_and_architecture.length > 0 ? (
+                  reviewResult.maintainability_and_architecture.map((item, i) => (
+                    <li key={i} className="leading-snug">{item}</li>
+                  ))
+                ) : (
+                  <li className="text-slate-500 list-none">Modular and maintainable design.</li>
+                )}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ZIP Upload Tab */}
       {activeTab === 'zip' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 max-w-2xl mx-auto text-center space-y-6">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto">
-            <Upload className="w-8 h-8" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">Upload Project Archive</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-              Upload a .zip package of your codebase. CodeGuardian will decompress safely with ZipSlip protection and scan all source files.
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 max-w-2xl mx-auto space-y-6">
+          <div className="text-center">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto mb-4">
+              <FolderArchive className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Upload Repository Zip</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Analyze multi-file codebases in a single scan. CodeGuardian unpacks and runs language-specific engines across all files.
             </p>
           </div>
 
-          <div className="border-2 border-dashed border-slate-700 rounded-xl p-6 hover:border-indigo-500/50 transition">
+          <div className="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-6 text-center transition">
             <input
               type="file"
               accept=".zip"
-              onChange={(e) => setZipFile(e.target.files ? e.target.files[0] : null)}
-              className="block w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer"
+              id="zip-upload"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  setZipFile(e.target.files[0]);
+                }
+              }}
             />
+            <label htmlFor="zip-upload" className="cursor-pointer">
+              <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+              <span className="text-xs font-semibold text-indigo-400 hover:underline">
+                Choose a .zip archive
+              </span>
+              <span className="text-xs text-slate-400 block mt-1">or drag and drop here</span>
+            </label>
             {zipFile && (
               <p className="text-xs text-emerald-400 mt-2 font-mono">
                 Selected: {zipFile.name} ({(zipFile.size / 1024).toFixed(1)} KB)
