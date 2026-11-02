@@ -7,6 +7,7 @@ from app.models.workspace import Workspace, WorkspaceMember
 from app.models.project import Project
 from app.models.run import AnalysisRun
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse
+from app.schemas.analysis import AnalysisRunResponse
 from app.api.v1.auth import get_current_user
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -136,3 +137,16 @@ def get_project(
         updated_at=project.updated_at,
         latest_run=latest_run_dict
     )
+
+@router.get("/{project_id}/runs", response_model=List[AnalysisRunResponse])
+def get_project_runs(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    runs = db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).order_by(AnalysisRun.created_at.desc()).all()
+    return runs

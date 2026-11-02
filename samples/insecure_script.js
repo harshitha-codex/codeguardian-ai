@@ -24,3 +24,4 @@ function persistSessionToken(rawToken) {
   // Insecure dynamic evaluation
   eval("console.log('User session token stored: ' + rawToken)");
 }
+

@@ -1,13 +1,32 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.user import User
+from app.models.run import AnalysisRun
 from app.models.finding import Finding
 from app.schemas.finding import FindingResponse
 from app.services.ai_assistant import ai_assistant_service
 from app.api.v1.auth import get_current_user
 
 router = APIRouter(prefix="/findings", tags=["Findings & AI Remediation"])
+
+@router.get("", response_model=List[FindingResponse])
+def list_findings(
+    run_id: Optional[str] = Query(None),
+    project_id: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    query = db.query(Finding)
+    if run_id:
+        query = query.filter(Finding.run_id == run_id)
+    elif project_id:
+        # Get runs for this project
+        runs = db.query(AnalysisRun.id).filter(AnalysisRun.project_id == project_id).all()
+        run_ids = [r[0] for r in runs]
+        query = query.filter(Finding.run_id.in_(run_ids))
+    return query.order_by(Finding.created_at.desc()).all()
 
 @router.get("/{finding_id}", response_model=FindingResponse)
 def get_finding(
@@ -20,7 +39,8 @@ def get_finding(
         raise HTTPException(status_code=404, detail="Finding not found")
     return finding
 
-@router.post("/{finding_id}/explain")
+@router.get("/{finding_id}/explain", operation_id="get_finding_explanation")
+@router.post("/{finding_id}/explain", operation_id="post_finding_explanation")
 async def generate_ai_explanation(
     finding_id: str,
     db: Session = Depends(get_db),
@@ -41,10 +61,10 @@ async def generate_ai_explanation(
         line_start=finding.line_start
     )
 
-    finding.plain_explanation = remediation.get("explanation")
+    finding.plain_explanation = remediation.get("plain_explanation") or remediation.get("explanation")
     finding.suggested_patch = remediation.get("suggested_patch")
     finding.validation_test = remediation.get("validation_test")
-    finding.ai_confidence = remediation.get("confidence", 85)
+    finding.ai_confidence = remediation.get("ai_confidence", 85)
 
     db.commit()
     db.refresh(finding)

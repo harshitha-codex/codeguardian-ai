@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.user import User
@@ -8,6 +9,21 @@ from app.services.time_travel import time_travel_service
 from app.api.v1.auth import get_current_user
 
 router = APIRouter(prefix="/history", tags=["Time-Travel & History"])
+
+class DiffRequest(BaseModel):
+    base_run_id: str
+    target_run_id: str
+
+@router.post("/diff", response_model=TimeTravelDiffResponse)
+def compare_runs_post(
+    req: DiffRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    try:
+        return time_travel_service.compare_runs(db, req.base_run_id, req.target_run_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 @router.get("/compare", response_model=TimeTravelDiffResponse)
 def compare_historical_runs(

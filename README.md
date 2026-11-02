@@ -242,3 +242,4 @@ pytest backend/tests -v
 
 ## 8. License & Academic Declaration
 Developed for academic capstone presentation and production static analysis pipelines under the MIT License.
+

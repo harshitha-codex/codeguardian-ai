@@ -27,3 +27,4 @@ def fetch_user_insecure(db_path: str, user_id: str, raw_filter: str):
     eval(raw_filter)
 
     return cursor.fetchall(), weak_hash
+

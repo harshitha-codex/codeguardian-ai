@@ -35,3 +35,4 @@ def compute_record_fingerprint(salt: bytes, data: str) -> str:
     hasher.update(salt)
     hasher.update(data.encode('utf-8'))
     return hasher.hexdigest()
+

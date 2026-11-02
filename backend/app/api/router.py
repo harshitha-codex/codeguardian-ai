@@ -9,7 +9,7 @@ from app.api.v1.github import router as github_router
 from app.api.v1.mlops import router as mlops_router
 from app.api.v1.reports import router as reports_router
 
-api_router = APIRouter(prefix="/v1")
+api_router = APIRouter()
 
 api_router.include_router(auth_router)
 api_router.include_router(projects_router)
