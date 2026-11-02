@@ -129,3 +129,4 @@ class QualityGateService:
         }
 
 quality_gate_service = QualityGateService()
+

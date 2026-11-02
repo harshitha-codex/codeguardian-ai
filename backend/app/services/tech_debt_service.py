@@ -159,3 +159,4 @@ class TechnicalDebtService:
         }
 
 tech_debt_service = TechnicalDebtService()
+
