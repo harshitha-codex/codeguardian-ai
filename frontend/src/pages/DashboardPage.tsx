@@ -17,7 +17,12 @@ import {
   ShieldAlert,
   Wrench,
   Check,
-  X
+  X,
+  Percent,
+  FlaskConical,
+  Globe,
+  GitFork,
+  Copy
 } from 'lucide-react';
 import { 
   PieChart, 
@@ -31,7 +36,7 @@ import {
   YAxis, 
   CartesianGrid 
 } from 'recharts';
-import type { Project, AnalysisRun, TechnicalDebtData, QualityGateData } from '../types';
+import type { Project, AnalysisRun, TechnicalDebtData, QualityGateData, TestCoverageData } from '../types';
 import { apiRequest } from '../api/client';
 
 interface DashboardPageProps {
@@ -43,6 +48,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
   const [latestRun, setLatestRun] = useState<AnalysisRun | null>(null);
   const [techDebt, setTechDebt] = useState<TechnicalDebtData | null>(null);
   const [qualityGate, setQualityGate] = useState<QualityGateData | null>(null);
+  const [coverage, setCoverage] = useState<TestCoverageData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,10 +62,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
     setIsLoading(true);
     setError(null);
     try {
-      const [runList, debtData, gateData] = await Promise.all([
+      const [runList, debtData, gateData, covData] = await Promise.all([
         apiRequest<AnalysisRun[]>(`/projects/${project.id}/runs`),
         apiRequest<TechnicalDebtData>(`/projects/${project.id}/debt`).catch(() => null),
         apiRequest<QualityGateData>(`/projects/${project.id}/quality-gate`).catch(() => null),
+        apiRequest<TestCoverageData>(`/projects/${project.id}/coverage`).catch(() => null),
       ]);
 
       setRuns(runList);
@@ -70,6 +77,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
       }
       setTechDebt(debtData);
       setQualityGate(gateData);
+      setCoverage(covData);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch project analysis data');
     } finally {
@@ -417,6 +425,143 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ project }) => {
               View remediation roadmap &rarr;
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Feature 05: Test Coverage Intelligence & Quick Nav Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Test Coverage Intelligence Card */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 lg:col-span-2 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                  <Percent className="w-5 h-5 text-indigo-400" />
+                  Test Coverage Intelligence
+                </h3>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                  Feature 05
+                </span>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-black border ${
+                  coverage?.target_met ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                }`}>
+                  {coverage?.health_verdict} HEALTH
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Line and branch test execution coverage, historical regressions, and untested critical risk hotspots.
+              </p>
+            </div>
+
+            <div className="text-right shrink-0">
+              <span className={`text-3xl font-black ${
+                (coverage?.overall_coverage_percent || 0) >= 80 ? 'text-emerald-400' :
+                (coverage?.overall_coverage_percent || 0) >= 60 ? 'text-amber-400' : 'text-rose-400'
+              }`}>
+                {coverage?.overall_coverage_percent || 0}%
+              </span>
+              <span className="text-[10px] text-slate-400 block font-mono">Branch: {coverage?.branch_coverage_percent || 0}%</span>
+            </div>
+          </div>
+
+          {/* Regression Message */}
+          {coverage?.is_regression && (
+            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{coverage.regression_message}</span>
+            </div>
+          )}
+
+          {/* Untested Hotspots Table */}
+          <div className="space-y-2">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              High-Risk Untested Hotspots ({coverage?.untested_hotspots?.length || 0})
+            </span>
+            <div className="divide-y divide-slate-800/60 border border-slate-800 rounded-lg overflow-hidden bg-slate-950/60">
+              {coverage?.untested_hotspots.map((spot, i) => (
+                <div key={i} className="p-3 flex items-center justify-between text-xs hover:bg-slate-900/40 transition">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-semibold text-slate-200">{spot.file_path}</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                        {spot.risk_category}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{spot.risk_reason}</p>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Untested functions: {spot.untested_functions.join(', ')}
+                    </span>
+                  </div>
+
+                  <div className="text-right shrink-0 ml-4">
+                    <span className="font-mono font-bold text-amber-400 text-sm">{spot.coverage_percent}%</span>
+                    <span className="text-[10px] text-slate-500 block">coverage</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Advanced Intelligence Navigation Tiles */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-indigo-400" />
+              Advanced Security & DevSecOps Tools
+            </h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Explore entry-point attack surface maps, ripple impact analysis, and duplicate logic detection.
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <Link
+              to="/attack-surface"
+              className="p-3 rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-500/50 transition flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-2.5">
+                <Globe className="w-4 h-4 text-indigo-400 group-hover:text-indigo-300" />
+                <div>
+                  <span className="text-xs font-bold text-white block">Attack Surface Mapper</span>
+                  <span className="text-[10px] text-slate-400">Discover public routes & execution sinks</span>
+                </div>
+              </div>
+              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-indigo-400 transition" />
+            </Link>
+
+            <Link
+              to="/impact"
+              className="p-3 rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-500/50 transition flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-2.5">
+                <GitFork className="w-4 h-4 text-amber-400 group-hover:text-amber-300" />
+                <div>
+                  <span className="text-xs font-bold text-white block">Code Impact Analysis</span>
+                  <span className="text-[10px] text-slate-400">Calculate blast radius of changes</span>
+                </div>
+              </div>
+              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 transition" />
+            </Link>
+
+            <Link
+              to="/duplicates"
+              className="p-3 rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-500/50 transition flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-2.5">
+                <Copy className="w-4 h-4 text-emerald-400 group-hover:text-emerald-300" />
+                <div>
+                  <span className="text-xs font-bold text-white block">Duplicate Code Intelligence</span>
+                  <span className="text-[10px] text-slate-400">Extract shared functions & reduce clones</span>
+                </div>
+              </div>
+              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition" />
+            </Link>
+          </div>
+
+          <p className="text-[10px] text-slate-500">
+            Powered by native Python AST parsing and deterministic fingerprinting.
+          </p>
         </div>
       </div>
 

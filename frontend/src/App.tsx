@@ -8,8 +8,12 @@ import { EditorAnalysisPage } from './pages/EditorAnalysisPage';
 import { FindingsPage } from './pages/FindingsPage';
 import { TimeTravelPage } from './pages/TimeTravelPage';
 import { ScreenshotToCodePage } from './pages/ScreenshotToCodePage';
+import { PromptToCodePage } from './pages/PromptToCodePage';
 import { MLOpsPage } from './pages/MLOpsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { AttackSurfacePage } from './pages/AttackSurfacePage';
+import { ImpactAnalysisPage } from './pages/ImpactAnalysisPage';
+import { DuplicationPage } from './pages/DuplicationPage';
 import type { User, Project } from './types';
 import { apiRequest, getStoredToken, removeStoredToken, setStoredToken } from './api/client';
 import { X, FolderGit2 } from 'lucide-react';
@@ -182,12 +186,28 @@ export const AppContent: React.FC = () => {
             element={user ? <FindingsPage project={activeProject} /> : <Navigate to="/auth" replace />}
           />
           <Route
+            path="/attack-surface"
+            element={user ? <AttackSurfacePage project={activeProject} /> : <Navigate to="/auth" replace />}
+          />
+          <Route
+            path="/impact"
+            element={user ? <ImpactAnalysisPage project={activeProject} /> : <Navigate to="/auth" replace />}
+          />
+          <Route
+            path="/duplicates"
+            element={user ? <DuplicationPage project={activeProject} /> : <Navigate to="/auth" replace />}
+          />
+          <Route
             path="/history"
             element={user ? <TimeTravelPage project={activeProject} /> : <Navigate to="/auth" replace />}
           />
           <Route
             path="/screenshot"
             element={user ? <ScreenshotToCodePage /> : <Navigate to="/auth" replace />}
+          />
+          <Route
+            path="/prompt-to-code"
+            element={user ? <PromptToCodePage /> : <Navigate to="/auth" replace />}
           />
           <Route
             path="/mlops"

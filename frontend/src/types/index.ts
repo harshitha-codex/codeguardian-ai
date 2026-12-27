@@ -192,6 +192,219 @@ export interface ScreenshotResult {
   detected_components: string[];
   confidence_score: number;
   code: string;
+  html_code?: string;
   tailwind_classes: string[];
 }
+
+export interface CodeImpactData {
+  target_symbol?: string;
+  target_file: string;
+  blast_radius_score: number;
+  impact_tier: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  affected_modules_count: number;
+  affected_callers_count?: number;
+  total_call_references?: number;
+  critical_surfaces_affected?: number;
+  directly_affected?: Array<{
+    symbol: string;
+    type: string;
+    line: number;
+    relationship: string;
+    reason: string;
+  }>;
+  impacted_files?: Array<{
+    file_path: string;
+    is_mission_critical: boolean;
+    references_count: number;
+    details: any[];
+    impact_type: string;
+  }>;
+  recommended_tests: string[];
+  impact_summary: string;
+}
+
+export interface AttackSurfaceData {
+  has_data?: boolean;
+  uploaded_target?: {
+    name: string;
+    type: 'single_file' | 'codebase_archive';
+    file_count: number;
+    total_loc: number;
+    languages: string[];
+    uploaded_at: string;
+  } | null;
+  total_endpoints: number;
+  public_unauthenticated_count: number;
+  protected_count: number;
+  critical_risk_count: number;
+  high_risk_count: number;
+  exposure_score: number;
+  exposure_posture: 'SECURE' | 'ELEVATED_RISK' | 'HIGH_EXPOSURE';
+  endpoints: Array<{
+    method: string;
+    path: string;
+    handler: string;
+    line_start: number;
+    line_end: number;
+    file_path: string;
+    auth_status: string;
+    auth_details: string;
+    input_parameters: string[];
+    detected_sinks: string[];
+    potential_risks?: string[];
+    risk_score: number;
+    risk_tier: string;
+  }>;
+  dependencies?: Array<{
+    name: string;
+    version?: string;
+    category: string;
+    file_path: string;
+    security_implications: string;
+    risk_level: string;
+  }>;
+  security_risks_summary?: {
+    critical_sinks_count: number;
+    unauthenticated_routes_count: number;
+    external_network_sinks_count: number;
+    file_io_sinks_count: number;
+    top_threats: string[];
+    recommendations: string[];
+  };
+  summary: string;
+}
+
+export interface TestCaseGeneratorData {
+  function_name: string;
+  target_arguments?: string[];
+  framework: string;
+  language: string;
+  total_test_cases: number;
+  normal_tests: Array<{
+    test_name: string;
+    description: string;
+    code: string;
+  }>;
+  edge_case_tests: Array<{
+    test_name: string;
+    description: string;
+    code: string;
+  }>;
+  security_tests: Array<{
+    test_name: string;
+    description: string;
+    code: string;
+  }>;
+  full_suite_code: string;
+  execution_command: string;
+}
+
+export interface TestCoverageData {
+  project_id: string;
+  overall_coverage_percent: number;
+  branch_coverage_percent: number;
+  total_lines: number;
+  covered_lines: number;
+  missing_lines: number;
+  previous_coverage_percent?: number;
+  coverage_delta: number;
+  is_regression: boolean;
+  regression_message: string;
+  health_verdict: 'STRONG' | 'ACCEPTABLE' | 'POOR';
+  untested_hotspots: Array<{
+    file_path: string;
+    coverage_percent: number;
+    untested_lines: number[];
+    untested_functions: string[];
+    risk_category: string;
+    risk_reason: string;
+  }>;
+  file_breakdown: Array<{
+    file: string;
+    lines: number;
+    covered: number;
+    percent: number;
+    status: string;
+  }>;
+  coverage_target: number;
+  target_met: boolean;
+}
+
+export interface DuplicateCodeData {
+  duplicate_groups_count: number;
+  total_duplicated_lines: number;
+  duplication_ratio_percent: number;
+  refactoring_potential_lines_saved: number;
+  clone_groups: Array<{
+    clone_id: string;
+    similarity_percentage: number;
+    clone_type: string;
+    duplicated_lines: number;
+    instances: Array<{
+      file_path: string;
+      line_start: number;
+      line_end: number;
+      lines_count: number;
+    }>;
+    snippet_preview: string;
+    suggested_action: string;
+    lines_saved_by_extracting: number;
+  }>;
+  summary: string;
+}
+
+export interface DiffLineItem {
+  type: 'add' | 'delete' | 'context';
+  line_orig?: number | null;
+  line_new?: number | null;
+  text: string;
+}
+
+export interface SafeFixVerification {
+  name: string;
+  status: string;
+  badge: string;
+  detail: string;
+}
+
+export interface SafeFixDiffData {
+  original_code: string;
+  fixed_code: string;
+  file_name: string;
+  language: string;
+  unified_diff: string;
+  diff_lines: DiffLineItem[];
+  lines_added: number;
+  lines_removed: number;
+  safety_score: number;
+  confidence: number;
+  syntax_valid: boolean;
+  vulnerabilities_resolved: string[];
+  remediation_rationale: string;
+  safety_verifications: SafeFixVerification[];
+  can_auto_apply: boolean;
+}
+
+export interface SafeFixRequest {
+  code: string;
+  language?: string;
+  file_name?: string;
+  finding_id?: string;
+  rule_id?: string;
+  category?: string;
+}
+
+export interface PromptToCodeResult {
+  id: string;
+  prompt: string;
+  code: string;
+  language: string;
+  file_name: string;
+  explanation: string;
+  security_features: string[];
+  dependencies?: string[];
+  suggested_tests?: string;
+}
+
+
 

@@ -1,7 +1,7 @@
-from abc import ABC, abstractmethod
-from typing import List, Dict, Any
-from dataclasses import dataclass
 import hashlib
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
 
 @dataclass
 class RawFinding:
@@ -26,18 +26,21 @@ class RawFinding:
     @property
     def fingerprint(self) -> str:
         """Deterministic fingerprint based on normalized file, rule, and sanitized snippet context."""
-        context = f"{self.file_path}:{self.rule_id}:{self.line_start}:{self.message.strip()}"
+        context = (
+            f"{self.file_path}:{self.rule_id}:{self.line_start}:{self.message.strip()}"
+        )
         return hashlib.sha256(context.encode("utf-8")).hexdigest()
+
 
 class BaseAnalyzer(ABC):
     name: str = "base"
     version: str = "1.0.0"
-    supported_extensions: List[str] = []
+    supported_extensions: list[str] = []
 
     @abstractmethod
     def can_analyze(self, file_path: str) -> bool:
         pass
 
     @abstractmethod
-    def analyze_file(self, file_path: str, content: str) -> List[RawFinding]:
+    def analyze_file(self, file_path: str, content: str) -> list[RawFinding]:
         pass

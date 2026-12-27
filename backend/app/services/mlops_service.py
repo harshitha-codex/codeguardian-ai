@@ -1,12 +1,16 @@
 import json
 import os
-from typing import Dict, Any, List
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
+
 from app.core.config import settings
+
 
 class MLOpsService:
     def __init__(self):
-        self.metrics_log_path = os.path.join(settings.WORKSPACE_DIR, "mlops_metrics.jsonl")
+        self.metrics_log_path = os.path.join(
+            settings.WORKSPACE_DIR, "mlops_metrics.jsonl"
+        )
 
     def record_run_metrics(
         self,
@@ -17,17 +21,17 @@ class MLOpsService:
         quality_score: float,
         security_score: float,
         total_findings: int,
-        counts_by_severity: Dict[str, int],
-        analyzer_versions: Dict[str, str],
+        counts_by_severity: dict[str, int],
+        analyzer_versions: dict[str, str],
         model_name: str = "RuleEngines+GeminiVision",
-        api_cost_usd: float = 0.002
-    ) -> Dict[str, Any]:
+        api_cost_usd: float = 0.002,
+    ) -> dict[str, Any]:
         """
         Records operational MLOps experiment metrics: latency, finding distributions,
         score progression, model versions, and cost metrics into JSONL telemetry & MLflow runs.
         """
         record = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "run_id": run_id,
             "project_id": project_id,
             "run_number": run_number,
@@ -40,8 +44,8 @@ class MLOpsService:
             "model_metadata": {
                 "engine": model_name,
                 "api_cost_usd": api_cost_usd,
-                "hardware": "x86_64"
-            }
+                "hardware": "x86_64",
+            },
         }
 
         # Persist locally to jsonl
@@ -53,7 +57,7 @@ class MLOpsService:
 
         return record
 
-    def get_project_trends(self, project_id: str) -> List[Dict[str, Any]]:
+    def get_project_trends(self, project_id: str) -> list[dict[str, Any]]:
         """Reads historical metrics log to produce trends for dashboard charting."""
         records = []
         if not os.path.exists(self.metrics_log_path):
@@ -70,5 +74,5 @@ class MLOpsService:
                         continue
         return records
 
-mlops_service = MLOpsService()
 
+mlops_service = MLOpsService()

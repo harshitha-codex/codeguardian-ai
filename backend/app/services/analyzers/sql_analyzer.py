@@ -1,12 +1,11 @@
-import re
-import os
-import asyncio
-import subprocess
 import json
-import tempfile
-from typing import List
-from app.services.analyzers.base import BaseAnalyzer, RawFinding
+import os
+import re
+import subprocess
+
 from app.core.config import settings
+from app.services.analyzers.base import BaseAnalyzer, RawFinding
+
 
 class SQLAnalyzer(BaseAnalyzer):
     name = "sql_analyzer"
@@ -22,7 +21,7 @@ class SQLAnalyzer(BaseAnalyzer):
             "CRITICAL",
             "Potential SQL Injection: Dynamic SQL constructed using formatted string interpolation (f-string).",
             "CWE-89",
-            "A03:2021-Injection"
+            "A03:2021-Injection",
         ),
         # Python / JS String concatenation with SQL keywords
         (
@@ -31,7 +30,7 @@ class SQLAnalyzer(BaseAnalyzer):
             "CRITICAL",
             "Potential SQL Injection: Direct string concatenation in SQL query execution.",
             "CWE-89",
-            "A03:2021-Injection"
+            "A03:2021-Injection",
         ),
         # Python %-formatting in SQL
         (
@@ -40,7 +39,7 @@ class SQLAnalyzer(BaseAnalyzer):
             "HIGH",
             "Potential SQL Injection: Unsafe % string formatting in SQL statement instead of driver parameterization.",
             "CWE-89",
-            "A03:2021-Injection"
+            "A03:2021-Injection",
         ),
         # Unsafe .format() in SQL
         (
@@ -49,7 +48,7 @@ class SQLAnalyzer(BaseAnalyzer):
             "HIGH",
             "Potential SQL Injection: .format() string interpolation detected in SQL statement.",
             "CWE-89",
-            "A03:2021-Injection"
+            "A03:2021-Injection",
         ),
         # cursor.execute with format or string concatenation
         (
@@ -58,7 +57,7 @@ class SQLAnalyzer(BaseAnalyzer):
             "CRITICAL",
             "SQL Injection: Untrusted parameter passed directly to cursor.execute() via string concatenation.",
             "CWE-89",
-            "A03:2021-Injection"
+            "A03:2021-Injection",
         ),
     ]
 
@@ -66,14 +65,21 @@ class SQLAnalyzer(BaseAnalyzer):
         ext = os.path.splitext(file_path)[1].lower()
         return ext in self.supported_extensions
 
-    def analyze_file(self, file_path: str, content: str) -> List[RawFinding]:
+    def analyze_file(self, file_path: str, content: str) -> list[RawFinding]:
         findings = []
         lines = content.splitlines()
         ext = os.path.splitext(file_path)[1].lower()
 
         # 1. SQL Injection pattern scan in application code
         for line_idx, line in enumerate(lines, start=1):
-            for pattern, rule_id, severity, message, cwe, owasp in self.SQL_INJECTION_PATTERNS:
+            for (
+                pattern,
+                rule_id,
+                severity,
+                message,
+                cwe,
+                owasp,
+            ) in self.SQL_INJECTION_PATTERNS:
                 match = re.search(pattern, line)
                 if match:
                     findings.append(
@@ -94,7 +100,7 @@ class SQLAnalyzer(BaseAnalyzer):
                             plain_explanation="Dynamically combining user-controlled input with database query strings allows attackers to manipulate query logic, bypass authentication, and access or destroy sensitive data.",
                             suggested_patch="# Use parameterized queries:\ncursor.execute('SELECT * FROM users WHERE username = %s', (username,))",
                             validation_test="test_sql_injection_payload_is_treated_as_literal()",
-                            ai_confidence=95
+                            ai_confidence=95,
                         )
                     )
 
@@ -105,10 +111,10 @@ class SQLAnalyzer(BaseAnalyzer):
 
         return findings
 
-    def _run_sqlfluff(self, file_path: str, content: str) -> List[RawFinding]:
+    def _run_sqlfluff(self, file_path: str, content: str) -> list[RawFinding]:
         findings = []
         os.makedirs(settings.WORKSPACE_DIR, exist_ok=True)
-        tmp_filename = f"scan_{os.getpid()}_{hash(file_path) & 0xffffffff}.sql"
+        tmp_filename = f"scan_{os.getpid()}_{hash(file_path) & 0xFFFFFFFF}.sql"
         tmp_path = os.path.join(settings.WORKSPACE_DIR, tmp_filename)
         with open(tmp_path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -119,7 +125,7 @@ class SQLAnalyzer(BaseAnalyzer):
                 ["sqlfluff", "lint", tmp_path, "--format", "json"],
                 capture_output=True,
                 text=True,
-                timeout=10
+                timeout=10,
             )
             if result.stdout.strip():
                 try:
@@ -133,16 +139,26 @@ class SQLAnalyzer(BaseAnalyzer):
                                     line_end=violation.get("line_no", 1),
                                     col_start=violation.get("line_pos", 1),
                                     col_end=violation.get("line_pos", 1) + 1,
-                                    severity="LOW" if "capitalisation" in violation.get("description", "").lower() else "MEDIUM",
+                                    severity="LOW"
+                                    if "capitalisation"
+                                    in violation.get("description", "").lower()
+                                    else "MEDIUM",
                                     category="STYLE",
                                     rule_id=f"SQLFLUFF-{violation.get('code', 'GENERIC')}",
-                                    message=violation.get("description", "SQL lint violation"),
-                                    snippet=content.splitlines()[violation.get("line_no", 1) - 1].strip() if violation.get("line_no", 1) <= len(content.splitlines()) else "",
+                                    message=violation.get(
+                                        "description", "SQL lint violation"
+                                    ),
+                                    snippet=content.splitlines()[
+                                        violation.get("line_no", 1) - 1
+                                    ].strip()
+                                    if violation.get("line_no", 1)
+                                    <= len(content.splitlines())
+                                    else "",
                                     engine="sqlfluff",
                                     plain_explanation="SQL statement violates standard formatting and linting conventions.",
                                     suggested_patch="Apply SQL standard formatting (uppercase keywords, consistent indentation).",
                                     validation_test="sqlfluff lint query.sql",
-                                    ai_confidence=90
+                                    ai_confidence=90,
                                 )
                             )
                 except Exception:

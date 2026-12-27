@@ -10,6 +10,9 @@ __pycache__/
 # Local Data & SQLite DBs
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
+*.db.bak
 *.sqlite3
 scan_workspaces/
 mlops_metrics.jsonl
@@ -20,6 +23,7 @@ mlflow.db
 
 # Testing & Caches
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 

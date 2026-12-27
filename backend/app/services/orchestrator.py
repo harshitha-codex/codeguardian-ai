@@ -1,33 +1,30 @@
 import os
-import zipfile
-import shutil
 import time
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timezone
-from sqlalchemy.orm import Session
+import zipfile
+from datetime import UTC, datetime
 
-from app.models.run import AnalysisRun
 from app.models.finding import Finding
-from app.models.project import Project
+from app.models.run import AnalysisRun
 from app.services.analyzers.base import BaseAnalyzer, RawFinding
+from app.services.analyzers.javascript_analyzer import JavaScriptAnalyzer
+from app.services.analyzers.multi_lang_analyzer import MultiLangAnalyzer
 from app.services.analyzers.python_analyzer import PythonAnalyzer
 from app.services.analyzers.secret_analyzer import SecretAnalyzer
 from app.services.analyzers.sql_analyzer import SQLAnalyzer
-from app.services.analyzers.javascript_analyzer import JavaScriptAnalyzer
-from app.services.analyzers.multi_lang_analyzer import MultiLangAnalyzer
-from app.services.scoring import ScoringEngine
 from app.services.risk_engine import risk_engine
-from app.core.config import settings
+from app.services.scoring import ScoringEngine
+from sqlalchemy.orm import Session
+
 
 class AnalysisOrchestrator:
     def __init__(self):
         # Register all core concrete analyzer engines
-        self.analyzers: List[BaseAnalyzer] = [
-            SecretAnalyzer(),      # Runs across all files first to catch credentials
-            PythonAnalyzer(),      # AST + Ruff + Bandit
-            SQLAnalyzer(),         # SQL Injection + SQLFluff
+        self.analyzers: list[BaseAnalyzer] = [
+            SecretAnalyzer(),  # Runs across all files first to catch credentials
+            PythonAnalyzer(),  # AST + Ruff + Bandit
+            SQLAnalyzer(),  # SQL Injection + SQLFluff
             JavaScriptAnalyzer(),  # JS/TS syntax and security
-            MultiLangAnalyzer(),   # Multi-language rules (PHP, Java, C/C++, Go, HTML/CSS)
+            MultiLangAnalyzer(),  # Multi-language rules (PHP, Java, C/C++, Go, HTML/CSS)
         ]
 
     async def analyze_snippet(
@@ -37,10 +34,10 @@ class AnalysisOrchestrator:
         code: str,
         language: str = "python",
         branch: str = "main",
-        commit_hash: str = "HEAD"
+        commit_hash: str = "HEAD",
     ) -> AnalysisRun:
         start_time = time.time()
-        
+
         ext_map = {
             "python": "snippet.py",
             "javascript": "snippet.js",
@@ -54,8 +51,8 @@ class AnalysisOrchestrator:
             "go": "snippet.go",
         }
         filename = ext_map.get(language.lower(), "snippet.py")
-        
-        all_raw_findings: List[RawFinding] = []
+
+        all_raw_findings: list[RawFinding] = []
         for analyzer in self.analyzers:
             if analyzer.can_analyze(filename):
                 res = analyzer.analyze_file(filename, code)
@@ -65,8 +62,10 @@ class AnalysisOrchestrator:
         metrics = ScoringEngine.calculate_metrics(all_raw_findings, loc=loc)
 
         duration_ms = int((time.time() - start_time) * 1000)
-        
-        run_count = db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).count()
+
+        run_count = (
+            db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).count()
+        )
         run_number = f"RUN-{run_count + 1:04d}"
 
         run = AnalysisRun(
@@ -89,8 +88,8 @@ class AnalysisOrchestrator:
             active_languages=[language],
             analyzer_versions={a.name: a.version for a in self.analyzers},
             duration_ms=duration_ms,
-            started_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc)
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
         )
         db.add(run)
         db.flush()
@@ -102,7 +101,7 @@ class AnalysisOrchestrator:
                 file_path=rf.file_path,
                 snippet=rf.snippet or "",
                 message=rf.message,
-                rule_id=rf.rule_id
+                rule_id=rf.rule_id,
             )
             db_finding = Finding(
                 run_id=run.id,
@@ -127,7 +126,7 @@ class AnalysisOrchestrator:
                 plain_explanation=rf.plain_explanation,
                 suggested_patch=rf.suggested_patch,
                 validation_test=rf.validation_test,
-                ai_confidence=rf.ai_confidence
+                ai_confidence=rf.ai_confidence,
             )
             db.add(db_finding)
 
@@ -142,10 +141,10 @@ class AnalysisOrchestrator:
         directory_path: str,
         branch: str = "main",
         commit_hash: str = "HEAD",
-        trigger_type: str = "upload"
+        trigger_type: str = "upload",
     ) -> AnalysisRun:
         start_time = time.time()
-        all_raw_findings: List[RawFinding] = []
+        all_raw_findings: list[RawFinding] = []
         languages_detected = set()
         total_loc = 0
 
@@ -153,8 +152,18 @@ class AnalysisOrchestrator:
             for file in files:
                 full_path = os.path.join(root, file)
                 rel_path = os.path.relpath(full_path, directory_path).replace("\\", "/")
-                
-                if any(ignored in rel_path for ignored in [".git", "node_modules", ".venv", "__pycache__", "dist", "build"]):
+
+                if any(
+                    ignored in rel_path
+                    for ignored in [
+                        ".git",
+                        "node_modules",
+                        ".venv",
+                        "__pycache__",
+                        "dist",
+                        "build",
+                    ]
+                ):
                     continue
 
                 try:
@@ -173,10 +182,14 @@ class AnalysisOrchestrator:
                         findings = analyzer.analyze_file(rel_path, content)
                         all_raw_findings.extend(findings)
 
-        metrics = ScoringEngine.calculate_metrics(all_raw_findings, loc=max(total_loc, 1))
+        metrics = ScoringEngine.calculate_metrics(
+            all_raw_findings, loc=max(total_loc, 1)
+        )
         duration_ms = int((time.time() - start_time) * 1000)
 
-        run_count = db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).count()
+        run_count = (
+            db.query(AnalysisRun).filter(AnalysisRun.project_id == project_id).count()
+        )
         run_number = f"RUN-{run_count + 1:04d}"
 
         run = AnalysisRun(
@@ -199,8 +212,8 @@ class AnalysisOrchestrator:
             active_languages=list(languages_detected),
             analyzer_versions={a.name: a.version for a in self.analyzers},
             duration_ms=duration_ms,
-            started_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc)
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
         )
         db.add(run)
         db.flush()
@@ -212,7 +225,7 @@ class AnalysisOrchestrator:
                 file_path=rf.file_path,
                 snippet=rf.snippet or "",
                 message=rf.message,
-                rule_id=rf.rule_id
+                rule_id=rf.rule_id,
             )
             db_finding = Finding(
                 run_id=run.id,
@@ -237,7 +250,7 @@ class AnalysisOrchestrator:
                 plain_explanation=rf.plain_explanation,
                 suggested_patch=rf.suggested_patch,
                 validation_test=rf.validation_test,
-                ai_confidence=rf.ai_confidence
+                ai_confidence=rf.ai_confidence,
             )
             db.add(db_finding)
 
@@ -247,11 +260,14 @@ class AnalysisOrchestrator:
 
     @staticmethod
     def safe_extract_zip(zip_path: str, extract_to: str):
-        with zipfile.ZipFile(zip_path, 'r') as archive:
+        with zipfile.ZipFile(zip_path, "r") as archive:
             for member in archive.infolist():
                 target_path = os.path.abspath(os.path.join(extract_to, member.filename))
                 if not target_path.startswith(os.path.abspath(extract_to)):
-                    raise ValueError(f"Security Alert: Path Traversal attempt detected in archive member: {member.filename}")
+                    raise ValueError(
+                        f"Security Alert: Path Traversal attempt detected in archive member: {member.filename}"
+                    )
                 archive.extract(member, extract_to)
+
 
 orchestrator = AnalysisOrchestrator()

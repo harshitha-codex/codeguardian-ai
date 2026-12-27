@@ -6,11 +6,15 @@ import {
   Code2, 
   AlertCircle, 
   History, 
-  Image, 
+  Image,
   Activity, 
   FileText, 
   FolderGit2, 
-  LogOut
+  LogOut,
+  Globe,
+  GitFork,
+  Copy,
+  Sparkles
 } from 'lucide-react';
 import type { User, Project } from '../types';
 
@@ -35,8 +39,12 @@ export const Navigation: React.FC<NavigationProps> = ({
     { label: 'Overview', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Interactive Scan', path: '/editor', icon: Code2 },
     { label: 'Findings & AI Fixes', path: '/findings', icon: AlertCircle },
+    { label: 'Attack Surface', path: '/attack-surface', icon: Globe },
+    { label: 'Code Impact', path: '/impact', icon: GitFork },
+    { label: 'Duplicate Code', path: '/duplicates', icon: Copy },
     { label: 'Time-Travel Diffs', path: '/history', icon: History },
     { label: 'Screenshot-to-Code', path: '/screenshot', icon: Image },
+    { label: 'Prompt-to-Code', path: '/prompt-to-code', icon: Sparkles },
     { label: 'MLOps Telemetry', path: '/mlops', icon: Activity },
     { label: 'Export Reports', path: '/reports', icon: FileText },
   ];

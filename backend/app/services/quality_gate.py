@@ -1,8 +1,10 @@
-from typing import Dict, Any, List, Optional
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from typing import Any
+
 from app.models.project import Project
 from app.models.run import AnalysisRun
+from sqlalchemy import desc
+from sqlalchemy.orm import Session
+
 
 class QualityGateService:
     """
@@ -14,11 +16,8 @@ class QualityGateService:
 
     @classmethod
     def evaluate_gate(
-        cls,
-        db: Session,
-        project_id: str,
-        run_id: Optional[str] = None
-    ) -> Dict[str, Any]:
+        cls, db: Session, project_id: str, run_id: str | None = None
+    ) -> dict[str, Any]:
         project = db.query(Project).filter(Project.id == project_id).first()
         if not project:
             raise ValueError("Project not found")
@@ -40,7 +39,7 @@ class QualityGateService:
                 "overall_status": "PENDING",
                 "release_verdict": "AWAITING_FIRST_SCAN",
                 "summary": "No analysis run recorded yet for this project.",
-                "rules": []
+                "rules": [],
             }
 
         settings = project.quality_gate_settings or {}
@@ -49,59 +48,67 @@ class QualityGateService:
         max_critical = int(settings.get("max_critical_security", 0))
         max_high = int(settings.get("max_high_defects", 2))
 
-        rules: List[Dict[str, Any]] = []
+        rules: list[dict[str, Any]] = []
 
         # Rule 1: Zero Critical Security Vulnerabilities
         crit_actual = run.critical_count
         crit_passed = crit_actual <= max_critical
-        rules.append({
-            "id": "RULE-CRIT-FLAWS",
-            "name": "Zero Critical Security Flaws",
-            "threshold": f"<= {max_critical}",
-            "actual": str(crit_actual),
-            "passed": crit_passed,
-            "severity": "CRITICAL",
-            "reason": f"Expected at most {max_critical} critical vulnerability, found {crit_actual}."
-        })
+        rules.append(
+            {
+                "id": "RULE-CRIT-FLAWS",
+                "name": "Zero Critical Security Flaws",
+                "threshold": f"<= {max_critical}",
+                "actual": str(crit_actual),
+                "passed": crit_passed,
+                "severity": "CRITICAL",
+                "reason": f"Expected at most {max_critical} critical vulnerability, found {crit_actual}.",
+            }
+        )
 
         # Rule 2: Minimum Quality Score
         q_actual = round(run.quality_score, 1)
         q_passed = q_actual >= min_quality
-        rules.append({
-            "id": "RULE-MIN-QUALITY",
-            "name": "Minimum Quality Score",
-            "threshold": f">= {min_quality}",
-            "actual": str(q_actual),
-            "passed": q_passed,
-            "severity": "HIGH",
-            "reason": f"Project quality score must meet or exceed {min_quality} (actual: {q_actual})."
-        })
+        rules.append(
+            {
+                "id": "RULE-MIN-QUALITY",
+                "name": "Minimum Quality Score",
+                "threshold": f">= {min_quality}",
+                "actual": str(q_actual),
+                "passed": q_passed,
+                "severity": "HIGH",
+                "reason": f"Project quality score must meet or exceed {min_quality} (actual: {q_actual}).",
+            }
+        )
 
         # Rule 3: Security Posture Score
         s_actual = round(run.security_score, 1)
         s_passed = s_actual >= min_security
-        rules.append({
-            "id": "RULE-MIN-SECURITY",
-            "name": "Security Posture Score",
-            "threshold": f">= {min_security}",
-            "actual": str(s_actual),
-            "passed": s_passed,
-            "severity": "HIGH",
-            "reason": f"Security posture score must meet or exceed {min_security} (actual: {s_actual})."
-        })
+        rules.append(
+            {
+                "id": "RULE-MIN-SECURITY",
+                "name": "Security Posture Score",
+                "threshold": f">= {min_security}",
+                "actual": str(s_actual),
+                "passed": s_passed,
+                "severity": "HIGH",
+                "reason": f"Security posture score must meet or exceed {min_security} (actual: {s_actual}).",
+            }
+        )
 
         # Rule 4: High-Severity Defects Ceiling
         high_actual = run.high_count
         high_passed = high_actual <= max_high
-        rules.append({
-            "id": "RULE-MAX-HIGH",
-            "name": "High-Severity Defects Limit",
-            "threshold": f"<= {max_high}",
-            "actual": str(high_actual),
-            "passed": high_passed,
-            "severity": "MEDIUM",
-            "reason": f"Allowed high-severity defects capped at {max_high} (actual: {high_actual})."
-        })
+        rules.append(
+            {
+                "id": "RULE-MAX-HIGH",
+                "name": "High-Severity Defects Limit",
+                "threshold": f"<= {max_high}",
+                "actual": str(high_actual),
+                "passed": high_passed,
+                "severity": "MEDIUM",
+                "reason": f"Allowed high-severity defects capped at {max_high} (actual: {high_actual}).",
+            }
+        )
 
         all_passed = all(r["passed"] for r in rules)
         failed_rules = [r for r in rules if not r["passed"]]
@@ -125,8 +132,8 @@ class QualityGateService:
             "release_verdict": release_verdict,
             "summary": summary,
             "failed_count": len(failed_rules),
-            "rules": rules
+            "rules": rules,
         }
 
-quality_gate_service = QualityGateService()
 
+quality_gate_service = QualityGateService()

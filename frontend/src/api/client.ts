@@ -27,27 +27,38 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  try {
+    const response = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
 
-  if (response.status === 401) {
-    removeStoredToken();
-    window.dispatchEvent(new Event('auth:unauthorized'));
-  }
-
-  if (!response.ok) {
-    let errorDetail = 'API request failed';
-    try {
-      const errJson = await response.json();
-      errorDetail = errJson.detail || errorDetail;
-    } catch {
-      // Use fallback
+    if (response.status === 401) {
+      removeStoredToken();
+      window.dispatchEvent(new Event('auth:unauthorized'));
     }
-    throw new Error(errorDetail);
-  }
 
-  return response.json();
+    if (!response.ok) {
+      let errorDetail = `Server returned HTTP ${response.status}`;
+      try {
+        const errJson = await response.json();
+        errorDetail = errJson.detail || errorDetail;
+      } catch {
+        if (response.status === 504 || response.status === 502) {
+          errorDetail = 'Backend server unreachable. Make sure FastAPI is running on http://127.0.0.1:8000';
+        } else if (response.status === 404) {
+          errorDetail = `Endpoint not found: ${API_BASE}${endpoint}`;
+        }
+      }
+      throw new Error(errorDetail);
+    }
+
+    return response.json();
+  } catch (err: any) {
+    if (err.message && !err.message.includes('Failed to fetch') && !err.message.includes('NetworkError')) {
+      throw err;
+    }
+    throw new Error('Cannot connect to backend server. Make sure FastAPI is running on http://127.0.0.1:8000 (run .\\run_backend.bat)');
+  }
 }
 

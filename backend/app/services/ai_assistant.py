@@ -1,8 +1,10 @@
 import json
-from typing import Dict, Any, Optional
+from typing import Any
+
 import httpx
 from app.core.config import settings
 from app.services.analyzers.secret_analyzer import redact_secret
+
 
 class AIAssistantService:
     @classmethod
@@ -15,8 +17,8 @@ class AIAssistantService:
         message: str,
         snippet: str,
         file_path: str,
-        line_start: int
-    ) -> Dict[str, Any]:
+        line_start: int,
+    ) -> dict[str, Any]:
         """
         Generates context-aware, plain-language explanations and minimal patch diffs.
         Redacts any detected credentials before sending to LLM APIs.
@@ -34,7 +36,7 @@ class AIAssistantService:
                     message=message,
                     snippet=safe_snippet,
                     file_path=file_path,
-                    line_start=line_start
+                    line_start=line_start,
                 )
                 if ai_resp:
                     return ai_resp
@@ -49,7 +51,7 @@ class AIAssistantService:
             message=message,
             snippet=safe_snippet,
             file_path=file_path,
-            line_start=line_start
+            line_start=line_start,
         )
 
     @classmethod
@@ -58,8 +60,11 @@ class AIAssistantService:
             return ""
         # Redact common secrets
         import re
+
         text = re.sub(r"(AKIA[0-9A-Z]{16})", lambda m: redact_secret(m.group(1)), text)
-        text = re.sub(r"(ghp_[0-9a-zA-Z]{36})", lambda m: redact_secret(m.group(1)), text)
+        text = re.sub(
+            r"(ghp_[0-9a-zA-Z]{36})", lambda m: redact_secret(m.group(1)), text
+        )
         return text
 
     @classmethod
@@ -71,8 +76,8 @@ class AIAssistantService:
         message: str,
         snippet: str,
         file_path: str,
-        line_start: int
-    ) -> Optional[Dict[str, Any]]:
+        line_start: int,
+    ) -> dict[str, Any] | None:
         prompt = f"""
         Act as an expert AppSec and Code Quality Engineer.
         Analyze this detected code finding:
@@ -103,14 +108,14 @@ class AIAssistantService:
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={settings.GEMINI_API_KEY}"
         async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
+            resp = await client.post(
+                url, json={"contents": [{"parts": [{"text": prompt}]}]}
+            )
             if resp.status_code == 200:
                 body = resp.json()
                 raw_text = body["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if raw_text.startswith("```json"):
-                    raw_text = raw_text[7:]
-                if raw_text.endswith("```"):
-                    raw_text = raw_text[:-3]
+                raw_text = raw_text.removeprefix("```json")
+                raw_text = raw_text.removesuffix("```")
                 return json.loads(raw_text.strip())
         return None
 
@@ -123,8 +128,8 @@ class AIAssistantService:
         message: str,
         snippet: str,
         file_path: str,
-        line_start: int
-    ) -> Dict[str, Any]:
+        line_start: int,
+    ) -> dict[str, Any]:
         if category == "SQL_INJECTION":
             return {
                 "explanation": (
@@ -134,8 +139,8 @@ class AIAssistantService:
                 ),
                 "trade_offs": "Requires switching from raw strings to driver parameter placeholders (e.g. %s, :param, or ORM queries). Minor query syntax adjustment.",
                 "suggested_patch": "# Replace string concatenation with parameterized execution:\n# Before: cursor.execute('SELECT * FROM users WHERE name = ' + user_input)\n# After:\ncursor.execute('SELECT * FROM users WHERE name = %s', (user_input,))",
-                "validation_test": "def test_sql_injection_defense():\n    payload = \"' OR 1=1 --\"\n    res = execute_query(payload)\n    assert len(res) == 0  # Should match literally, not evaluate to TRUE",
-                "confidence": 96
+                "validation_test": 'def test_sql_injection_defense():\n    payload = "\' OR 1=1 --"\n    res = execute_query(payload)\n    assert len(res) == 0  # Should match literally, not evaluate to TRUE',
+                "confidence": 96,
             }
         elif category == "SECRET":
             return {
@@ -146,7 +151,7 @@ class AIAssistantService:
                 "trade_offs": "Requires setting up environment variables or integrating with a vault service (e.g. AWS Secrets Manager, HashiCorp Vault).",
                 "suggested_patch": "import os\n# Load from environment\nAPI_KEY = os.environ.get('SERVICE_API_KEY')\nif not API_KEY:\n    raise RuntimeError('SERVICE_API_KEY environment variable is not configured')",
                 "validation_test": "def test_secret_not_in_source():\n    import inspect\n    source = inspect.getsource(module)\n    assert 'AKIA' not in source",
-                "confidence": 98
+                "confidence": 98,
             }
         elif category == "SYNTAX":
             return {
@@ -154,7 +159,7 @@ class AIAssistantService:
                 "trade_offs": "Pure bugfix; zero architectural trade-off.",
                 "suggested_patch": f"# Verify matching parentheses, indentation, and syntax delimiters at line {line_start}",
                 "validation_test": f"python -m py_compile {file_path}",
-                "confidence": 100
+                "confidence": 100,
             }
         else:
             return {
@@ -162,25 +167,31 @@ class AIAssistantService:
                 "trade_offs": "Minimal refactoring effort.",
                 "suggested_patch": f"# Refactor to adhere to {rule_id}\n{snippet}",
                 "validation_test": f"# Automated lint check verifying resolution of {rule_id}",
-                "confidence": 88
+                "confidence": 88,
             }
 
     @classmethod
     def generate_code_review(
-        cls,
-        code: str,
-        file_name: str,
-        language: str = "python",
-        findings: list = None
-    ) -> Dict[str, Any]:
+        cls, code: str, file_name: str, language: str = "python", findings: list = None
+    ) -> dict[str, Any]:
         """
         AI Code Review Assistant.
         Reviews a code change like a Principal Staff Engineer:
         explaining potential bugs, security concerns, readability problems, and maintainability.
         """
         findings = findings or []
-        crit_count = sum(1 for f in findings if getattr(f, "severity", "") == "CRITICAL" or (isinstance(f, dict) and f.get("severity") == "CRITICAL"))
-        high_count = sum(1 for f in findings if getattr(f, "severity", "") == "HIGH" or (isinstance(f, dict) and f.get("severity") == "HIGH"))
+        crit_count = sum(
+            1
+            for f in findings
+            if getattr(f, "severity", "") == "CRITICAL"
+            or (isinstance(f, dict) and f.get("severity") == "CRITICAL")
+        )
+        high_count = sum(
+            1
+            for f in findings
+            if getattr(f, "severity", "") == "HIGH"
+            or (isinstance(f, dict) and f.get("severity") == "HIGH")
+        )
 
         # Determine review verdict
         if crit_count > 0 or high_count > 1:
@@ -200,9 +211,21 @@ class AIAssistantService:
 
         # Analyze findings into categories
         for f in findings:
-            msg = getattr(f, "message", "") if hasattr(f, "message") else f.get("message", "")
-            cat = getattr(f, "category", "") if hasattr(f, "category") else f.get("category", "")
-            line = getattr(f, "line_start", 1) if hasattr(f, "line_start") else f.get("line_start", 1)
+            msg = (
+                getattr(f, "message", "")
+                if hasattr(f, "message")
+                else f.get("message", "")
+            )
+            cat = (
+                getattr(f, "category", "")
+                if hasattr(f, "category")
+                else f.get("category", "")
+            )
+            line = (
+                getattr(f, "line_start", 1)
+                if hasattr(f, "line_start")
+                else f.get("line_start", 1)
+            )
 
             if cat in ("SECURITY", "SECRET", "SQL_INJECTION"):
                 security.append(f"Line {line}: {msg}")
@@ -215,13 +238,21 @@ class AIAssistantService:
 
         # Fallbacks for clean sections
         if not bugs:
-            bugs.append("No explicit runtime defect or unhandled syntax fault detected.")
+            bugs.append(
+                "No explicit runtime defect or unhandled syntax fault detected."
+            )
         if not security:
-            security.append("No critical secrets, unparameterized SQL, or injection sinks identified.")
+            security.append(
+                "No critical secrets, unparameterized SQL, or injection sinks identified."
+            )
         if not readability:
-            readability.append("Code structure satisfies idiomatic conventions and naming consistency.")
+            readability.append(
+                "Code structure satisfies idiomatic conventions and naming consistency."
+            )
         if not maintainability:
-            maintainability.append("Cyclomatic complexity and modular cohesion remain within acceptable thresholds.")
+            maintainability.append(
+                "Cyclomatic complexity and modular cohesion remain within acceptable thresholds."
+            )
 
         # Construct full GitHub-style markdown review
         md_lines = [
@@ -240,7 +271,7 @@ class AIAssistantService:
             *[f"- {m}" for m in maintainability],
             "",
             "---",
-            "*Automated Staff Engineer Review generated by CodeGuardian AI Intelligence Platform.*"
+            "*Automated Staff Engineer Review generated by CodeGuardian AI Intelligence Platform.*",
         ]
 
         return {
@@ -251,8 +282,8 @@ class AIAssistantService:
             "security_concerns": security,
             "readability_and_style": readability,
             "maintainability_and_architecture": maintainability,
-            "review_markdown": "\n".join(md_lines)
+            "review_markdown": "\n".join(md_lines),
         }
 
-ai_assistant_service = AIAssistantService()
 
+ai_assistant_service = AIAssistantService()

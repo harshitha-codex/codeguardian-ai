@@ -1,5 +1,7 @@
-from typing import List, Dict, Any
+from typing import Any
+
 from app.services.analyzers.base import RawFinding
+
 
 class ScoringEngine:
     """
@@ -19,19 +21,19 @@ class ScoringEngine:
     # Technical debt estimation in developer minutes
     TECH_DEBT_MINUTES = {
         "CRITICAL": 120,  # 2 hours
-        "HIGH": 60,       # 1 hour
-        "MEDIUM": 30,     # 30 mins
-        "LOW": 15,        # 15 mins
-        "INFO": 5,        # 5 mins
+        "HIGH": 60,  # 1 hour
+        "MEDIUM": 30,  # 30 mins
+        "LOW": 15,  # 15 mins
+        "INFO": 5,  # 5 mins
     }
 
     @classmethod
     def calculate_metrics(
-        cls, 
-        findings: List[RawFinding], 
+        cls,
+        findings: list[RawFinding],
         loc: int = 100,
-        custom_weights: Dict[str, float] = None
-    ) -> Dict[str, Any]:
+        custom_weights: dict[str, float] = None,
+    ) -> dict[str, Any]:
         weights = custom_weights or cls.DEFAULT_PENALTIES
 
         # Deduplicate findings by fingerprint to strictly prevent double-counting
@@ -41,14 +43,8 @@ class ScoringEngine:
                 unique_findings[f.fingerprint] = f
 
         total_findings = len(unique_findings)
-        
-        counts = {
-            "CRITICAL": 0,
-            "HIGH": 0,
-            "MEDIUM": 0,
-            "LOW": 0,
-            "INFO": 0
-        }
+
+        counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
         category_counts = {
             "SYNTAX": 0,
             "SECURITY": 0,
@@ -57,7 +53,7 @@ class ScoringEngine:
             "CODE_SMELL": 0,
             "STYLE": 0,
             "COMPLEXITY": 0,
-            "BUG_RISK": 0
+            "BUG_RISK": 0,
         }
 
         total_penalty = 0.0
@@ -68,7 +64,7 @@ class ScoringEngine:
             sev = f.severity.upper()
             if sev in counts:
                 counts[sev] += 1
-            
+
             cat = f.category.upper()
             if cat in category_counts:
                 category_counts[cat] += 1
@@ -79,7 +75,7 @@ class ScoringEngine:
 
             # Security score deduction
             if cat in ["SECURITY", "SECRET", "SQL_INJECTION"]:
-                security_penalty += (penalty * 1.5)
+                security_penalty += penalty * 1.5
 
         # Baseline starting at 100
         # If there are syntax errors or critical secrets, score degrades significantly
@@ -115,6 +111,5 @@ class ScoringEngine:
             "category_counts": category_counts,
             "issue_density": issue_density,
             "technical_debt_hours": debt_hours,
-            "unique_findings": list(unique_findings.values())
+            "unique_findings": list(unique_findings.values()),
         }
-

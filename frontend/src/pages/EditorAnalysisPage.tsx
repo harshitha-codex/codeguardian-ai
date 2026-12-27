@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { 
   Play, 
@@ -18,10 +18,17 @@ import {
   Bug,
   BookOpen,
   Wrench,
-  X
+  X,
+  FlaskConical,
+  Copy,
+  Check,
+  FileUp,
+  GitCompare,
+  Send
 } from 'lucide-react';
-import type { Project, AnalysisRun, CodeReviewResult } from '../types';
+import type { Project, AnalysisRun, CodeReviewResult, TestCaseGeneratorData, SafeFixDiffData, PromptToCodeResult } from '../types';
 import { apiRequest } from '../api/client';
+import { SafeFixModal } from '../components/SafeFixModal';
 
 interface EditorAnalysisPageProps {
   project: Project | null;
@@ -98,15 +105,75 @@ def get_user_records(cursor: sqlite3.Cursor, user_id: str) -> List[Tuple[Any, ..
   }
 };
 
+const detectLanguageFromFilename = (name: string): string => {
+  const ext = name.split('.').pop()?.toLowerCase();
+  switch (ext) {
+    case 'py':
+    case 'pyw':
+      return 'python';
+    case 'js':
+    case 'jsx':
+    case 'mjs':
+    case 'cjs':
+      return 'javascript';
+    case 'ts':
+    case 'tsx':
+      return 'typescript';
+    case 'sql':
+      return 'sql';
+    case 'java':
+      return 'java';
+    case 'cpp':
+    case 'cc':
+    case 'cxx':
+    case 'c':
+    case 'h':
+    case 'hpp':
+      return 'cpp';
+    case 'go':
+      return 'go';
+    case 'php':
+      return 'php';
+    case 'rb':
+      return 'ruby';
+    case 'rs':
+      return 'rust';
+    case 'html':
+    case 'htm':
+      return 'html';
+    case 'css':
+      return 'css';
+    case 'json':
+      return 'json';
+    default:
+      return 'python';
+  }
+};
+
 export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project, onRunCreated }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [selectedPreset, setSelectedPreset] = useState<string>('sql_injection');
   const [code, setCode] = useState<string>(SAMPLE_PRESETS.sql_injection.code);
   const [fileName, setFileName] = useState<string>(SAMPLE_PRESETS.sql_injection.file);
   const [language, setLanguage] = useState<string>(SAMPLE_PRESETS.sql_injection.lang);
 
-  // Tab mode: 'editor' | 'zip' | 'github'
-  const [activeTab, setActiveTab] = useState<'editor' | 'zip' | 'github'>('editor');
+  useEffect(() => {
+    if (location.state?.code) {
+      setCode(location.state.code);
+      if (location.state.fileName) setFileName(location.state.fileName);
+      if (location.state.language) setLanguage(location.state.language);
+      setActiveTab('editor');
+    }
+  }, [location.state]);
+
+  // Tab mode: 'editor' | 'file' | 'zip' | 'github'
+  const [activeTab, setActiveTab] = useState<'editor' | 'file' | 'zip' | 'github'>('editor');
+
+  // Single normal file upload state
+  const [normalFile, setNormalFile] = useState<File | null>(null);
+  const [normalFileContent, setNormalFileContent] = useState<string>('');
+  const [normalFileLang, setNormalFileLang] = useState<string>('python');
   
   // GitHub state
   const [githubUrl, setGithubUrl] = useState<string>('https://github.com/octocat/Hello-World');
@@ -124,6 +191,23 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
   const [isReviewing, setIsReviewing] = useState<boolean>(false);
   const [reviewResult, setReviewResult] = useState<CodeReviewResult | null>(null);
 
+  // Feature 04: AI Test Generator state
+  const [isGeneratingTests, setIsGeneratingTests] = useState<boolean>(false);
+  const [generatedTests, setGeneratedTests] = useState<TestCaseGeneratorData | null>(null);
+  const [testActiveTab, setTestActiveTab] = useState<'full' | 'normal' | 'edge' | 'security'>('full');
+  const [hasCopiedTests, setHasCopiedTests] = useState<boolean>(false);
+
+  // Feature 12: Safe Fix Suggestions & Diff Preview state
+  const [isGeneratingFix, setIsGeneratingFix] = useState<boolean>(false);
+  const [safeFixData, setSafeFixData] = useState<SafeFixDiffData | null>(null);
+  const [showSafeFixModal, setShowSafeFixModal] = useState<boolean>(false);
+  const [fixSuccessMessage, setFixSuccessMessage] = useState<string | null>(null);
+
+  // Prompt-to-Code in-editor modal state
+  const [showPromptModal, setShowPromptModal] = useState<boolean>(false);
+  const [quickPromptText, setQuickPromptText] = useState<string>('');
+  const [isPromptGenerating, setIsPromptGenerating] = useState<boolean>(false);
+
   const handlePresetChange = (presetKey: string) => {
     setSelectedPreset(presetKey);
     const preset = SAMPLE_PRESETS[presetKey];
@@ -132,6 +216,8 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
       setFileName(preset.file);
       setLanguage(preset.lang);
       setReviewResult(null);
+      setSafeFixData(null);
+      setFixSuccessMessage(null);
     }
   };
 
@@ -180,6 +266,164 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
       setErrorMessage(err.message || 'AI Code Review failed');
     } finally {
       setIsReviewing(false);
+    }
+  };
+
+  const handleGenerateTests = async () => {
+    setIsGeneratingTests(true);
+    setErrorMessage(null);
+    try {
+      const response = await apiRequest<TestCaseGeneratorData>('/analysis/generate-tests', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: code,
+          language: language,
+          file_name: fileName,
+        }),
+      });
+      setGeneratedTests(response);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'AI Test Generation failed');
+    } finally {
+      setIsGeneratingTests(false);
+    }
+  };
+
+  const handleCopyTests = (textToCopy: string) => {
+    navigator.clipboard.writeText(textToCopy);
+    setHasCopiedTests(true);
+    setTimeout(() => setHasCopiedTests(false), 2000);
+  };
+
+  const handleGenerateSafeFix = async () => {
+    setIsGeneratingFix(true);
+    setErrorMessage(null);
+    try {
+      const response = await apiRequest<SafeFixDiffData>('/analysis/safe-fix', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: code,
+          language: language,
+          file_name: fileName,
+        }),
+      });
+      setSafeFixData(response);
+      setShowSafeFixModal(true);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Safe Fix Proposal failed');
+    } finally {
+      setIsGeneratingFix(false);
+    }
+  };
+
+  const handleApplyFix = (fixedCode: string) => {
+    setCode(fixedCode);
+    setFixSuccessMessage('Safe Fix applied to editor! You can now re-run CodeGuardian Scan to verify clean code.');
+    setScanResult(null);
+    setReviewResult(null);
+  };
+
+  const handleGeneratePromptIntoEditor = async () => {
+    if (!quickPromptText.trim()) return;
+    setIsPromptGenerating(true);
+    setErrorMessage(null);
+    try {
+      const data = await apiRequest<PromptToCodeResult>('/prompt/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: quickPromptText.trim(),
+          language: language,
+          include_tests: true
+        }),
+      });
+      setCode(data.code);
+      setFileName(data.file_name);
+      setLanguage(data.language === 'typescript' ? 'typescript' : data.language === 'python' ? 'python' : 'javascript');
+      setShowPromptModal(false);
+      setQuickPromptText('');
+      setFixSuccessMessage(`Code generated for "${data.file_name}" from prompt! Click "Run CodeGuardian Scan" to analyze security.`);
+      setScanResult(null);
+      setReviewResult(null);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Prompt to code generation failed');
+    } finally {
+      setIsPromptGenerating(false);
+    }
+  };
+
+  const handleNormalFileSelect = (selectedFile: File) => {
+    setNormalFile(selectedFile);
+    const lang = detectLanguageFromFilename(selectedFile.name);
+    setNormalFileLang(lang);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = (e.target?.result as string) || '';
+      setNormalFileContent(text);
+    };
+    reader.readAsText(selectedFile);
+  };
+
+  const handleOpenNormalFileInEditor = () => {
+    if (!normalFile) return;
+    setCode(normalFileContent);
+    setFileName(normalFile.name);
+    setLanguage(normalFileLang);
+    setActiveTab('editor');
+  };
+
+  const handleDirectEditorFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const lang = detectLanguageFromFilename(file.name);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = (event.target?.result as string) || '';
+        setCode(text);
+        setFileName(file.name);
+        setLanguage(lang);
+        setReviewResult(null);
+        setGeneratedTests(null);
+      };
+      reader.readAsText(file);
+    }
+  };
+
+  const handleNormalFileScan = async () => {
+    if (!project || !normalFile) return;
+    setIsScanning(true);
+    setErrorMessage(null);
+    setScanResult(null);
+
+    try {
+      let response: AnalysisRun;
+      if (normalFileContent) {
+        response = await apiRequest<AnalysisRun>('/analysis/trigger', {
+          method: 'POST',
+          body: JSON.stringify({
+            project_id: project.id,
+            code_snippet: normalFileContent,
+            code: normalFileContent,
+            file_name: normalFile.name,
+            language: normalFileLang,
+          }),
+        });
+      } else {
+        const formData = new FormData();
+        formData.append('project_id', project.id);
+        formData.append('file', normalFile);
+
+        response = await apiRequest<AnalysisRun>('/analysis/upload', {
+          method: 'POST',
+          body: formData,
+        });
+      }
+
+      setScanResult(response);
+      if (onRunCreated) onRunCreated(response);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'File upload analysis failed');
+    } finally {
+      setIsScanning(false);
     }
   };
 
@@ -282,6 +526,15 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
             Live Code Editor
           </button>
           <button
+            onClick={() => setActiveTab('file')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
+              activeTab === 'file' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FileUp className="w-3.5 h-3.5" />
+            Upload File
+          </button>
+          <button
             onClick={() => setActiveTab('zip')}
             className={`px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'zip' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
@@ -309,6 +562,18 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
         </div>
       )}
 
+      {fixSuccessMessage && (
+        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between shadow-lg">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{fixSuccessMessage}</span>
+          </div>
+          <button onClick={() => setFixSuccessMessage(null)} className="text-emerald-400 hover:text-white transition">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       {activeTab === 'editor' && (
         <div className="space-y-4">
@@ -330,6 +595,41 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                  Or Load File
+                </label>
+                <input
+                  type="file"
+                  id="direct-editor-file-input"
+                  className="hidden"
+                  onChange={handleDirectEditorFileUpload}
+                />
+                <label
+                  htmlFor="direct-editor-file-input"
+                  className="inline-flex items-center gap-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-700 hover:border-indigo-500 rounded-lg px-3 py-1.5 text-xs text-slate-300 cursor-pointer transition"
+                  title="Load any local file into editor"
+                >
+                  <FileUp className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Open File</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
+                  AI Generator
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPromptModal(true)}
+                  className="inline-flex items-center gap-1.5 bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-700/80 hover:border-indigo-500 rounded-lg px-3 py-1.5 text-xs text-indigo-300 hover:text-white cursor-pointer transition shadow-sm"
+                  title="Generate code directly from a natural language prompt"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Prompt AI</span>
+                </button>
               </div>
 
               <div>
@@ -384,6 +684,51 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
                   <>
                     <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
                     AI Staff Code Review
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleGenerateTests}
+                disabled={isGeneratingTests || isScanning || isReviewing || isGeneratingFix}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${
+                  isGeneratingTests
+                    ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
+                    : 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-700 text-emerald-300 hover:text-white shadow'
+                }`}
+              >
+                {isGeneratingTests ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Generating Tests...
+                  </>
+                ) : (
+                  <>
+                    <FlaskConical className="w-3.5 h-3.5 text-emerald-400" />
+                    AI Test Generator
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleGenerateSafeFix}
+                disabled={isGeneratingFix || isScanning || isReviewing || isGeneratingTests}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${
+                  isGeneratingFix
+                    ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
+                    : 'bg-emerald-950/80 hover:bg-emerald-900 border-emerald-500/80 text-emerald-300 hover:text-white shadow'
+                }`}
+                title="Synthesize and preview safe code patches with unified and side-by-side diff"
+              >
+                {isGeneratingFix ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Diffing Safe Patch...
+                  </>
+                ) : (
+                  <>
+                    <GitCompare className="w-3.5 h-3.5 text-emerald-400" />
+                    Safe Fix Proposal
                   </>
                 )}
               </button>
@@ -541,6 +886,199 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
                 )}
               </ul>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Feature 04: AI Generated Unit Test Suite Panel */}
+      {generatedTests && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl space-y-4 animate-in fade-in duration-300">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
+                <FlaskConical className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-white tracking-tight">
+                    AI Unit Test Suite: <span className="font-mono text-emerald-300">{generatedTests.function_name}()</span>
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                    {generatedTests.total_test_cases} TESTS GENERATED
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300">
+                    {generatedTests.framework}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                  CLI command: <code className="text-slate-300">{generatedTests.execution_command}</code>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <button
+                onClick={() => handleCopyTests(
+                  testActiveTab === 'full' ? generatedTests.full_suite_code :
+                  testActiveTab === 'normal' ? generatedTests.normal_tests.map(t => t.code).join('\n\n') :
+                  testActiveTab === 'edge' ? generatedTests.edge_case_tests.map(t => t.code).join('\n\n') :
+                  generatedTests.security_tests.map(t => t.code).join('\n\n')
+                )}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5"
+              >
+                {hasCopiedTests ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {hasCopiedTests ? 'Copied to Clipboard!' : 'Copy Code'}
+              </button>
+
+              <button
+                onClick={() => setGeneratedTests(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition"
+                title="Close tests"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Test Tabs */}
+          <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+            <button
+              onClick={() => setTestActiveTab('full')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${testActiveTab === 'full' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Full Test Module
+            </button>
+            <button
+              onClick={() => setTestActiveTab('normal')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${testActiveTab === 'normal' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Happy Path ({generatedTests.normal_tests.length})
+            </button>
+            <button
+              onClick={() => setTestActiveTab('edge')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${testActiveTab === 'edge' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Edge Cases & Boundaries ({generatedTests.edge_case_tests.length})
+            </button>
+            <button
+              onClick={() => setTestActiveTab('security')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${testActiveTab === 'security' ? 'bg-rose-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Security Payloads ({generatedTests.security_tests.length})
+            </button>
+          </div>
+
+          {/* Code Viewer */}
+          <div className="bg-[#1e1e1e] p-4 rounded-xl border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto max-h-96">
+            <pre>
+              {testActiveTab === 'full' ? generatedTests.full_suite_code :
+               testActiveTab === 'normal' ? generatedTests.normal_tests.map(t => `# ${t.description}\n${t.code}`).join('\n\n') :
+               testActiveTab === 'edge' ? generatedTests.edge_case_tests.map(t => `# ${t.description}\n${t.code}`).join('\n\n') :
+               generatedTests.security_tests.map(t => `# ${t.description}\n${t.code}`).join('\n\n')}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {/* Normal Single Source File Upload Tab */}
+      {activeTab === 'file' && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-300">
+          <div className="text-center">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-600/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-600/10">
+              <FileUp className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Upload Source Code File</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Upload any individual source code file (<span className="text-indigo-300 font-mono">.py, .js, .ts, .sql, .java, .cpp, .go, .html, .json</span>) for instant static analysis, security vulnerability scanning, and AI explanations.
+            </p>
+          </div>
+
+          <div className="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-6 text-center transition bg-slate-950/40">
+            <input
+              type="file"
+              accept=".py,.pyw,.js,.jsx,.mjs,.ts,.tsx,.sql,.java,.cpp,.c,.cc,.h,.hpp,.go,.php,.rb,.rs,.html,.css,.json,.txt"
+              id="normal-file-upload"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  handleNormalFileSelect(e.target.files[0]);
+                }
+              }}
+            />
+            <label htmlFor="normal-file-upload" className="cursor-pointer block">
+              <Upload className="w-8 h-8 text-indigo-400 mx-auto mb-2" />
+              <span className="text-xs font-semibold text-indigo-400 hover:underline">
+                Choose a source code file
+              </span>
+              <span className="text-xs text-slate-400 block mt-1">or drag and drop here</span>
+              <span className="text-[11px] text-slate-500 block mt-1">Supports Python, JS/TS, SQL, Java, C/C++, Go, and more</span>
+            </label>
+
+            {normalFile && (
+              <div className="mt-4 p-3 bg-slate-900 border border-slate-800 rounded-lg text-left flex items-center justify-between">
+                <div className="flex items-center space-x-3 overflow-hidden">
+                  <FileCode className="w-5 h-5 text-indigo-400 shrink-0" />
+                  <div className="truncate">
+                    <p className="text-xs font-bold text-white truncate font-mono">{normalFile.name}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {(normalFile.size / 1024).toFixed(1)} KB • Detected: <span className="text-indigo-300 uppercase font-bold">{normalFileLang}</span> • {normalFileContent.split('\n').length} lines
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                  Ready
+                </span>
+              </div>
+            )}
+          </div>
+
+          {normalFile && normalFileContent && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>Code Preview (First 20 lines)</span>
+                <span className="font-mono text-[11px]">{normalFile.name}</span>
+              </div>
+              <div className="bg-[#1e1e1e] border border-slate-800 rounded-lg p-3 font-mono text-xs text-slate-300 overflow-x-auto max-h-48">
+                <pre>{normalFileContent.split('\n').slice(0, 20).join('\n')}{normalFileContent.split('\n').length > 20 ? '\n...' : ''}</pre>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              onClick={handleOpenNormalFileInEditor}
+              disabled={!normalFile}
+              className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 border ${
+                !normalFile
+                  ? 'bg-slate-800 border-slate-700 text-slate-500 cursor-not-allowed'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 hover:text-white shadow'
+              }`}
+            >
+              <FileCode className="w-4 h-4 text-indigo-400" />
+              Open in Live Editor
+            </button>
+
+            <button
+              onClick={handleNormalFileScan}
+              disabled={!normalFile || isScanning}
+              className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 text-white shadow-lg ${
+                !normalFile || isScanning
+                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/30'
+              }`}
+            >
+              {isScanning ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Scanning File...
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 fill-current" />
+                  Scan Uploaded File
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}
@@ -724,6 +1262,118 @@ export const EditorAnalysisPage: React.FC<EditorAnalysisPageProps> = ({ project,
               <span className="text-2xl font-extrabold text-white">
                 {scanResult.total_findings}
               </span>
+            </div>
+          </div>
+
+          {/* Safe Fix Callout Banner */}
+          {scanResult.total_findings > 0 && (
+            <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/60 to-slate-900 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <GitCompare className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-white block">
+                    Automated Safe Fix Proposal Ready for Review
+                  </span>
+                  <span className="text-[11px] text-slate-300">
+                    Defensively hardened patches ready to inspect with Split & Unified diff preview before applying.
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleGenerateSafeFix}
+                disabled={isGeneratingFix}
+                className="px-4 py-2.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-2 shadow-lg shadow-emerald-600/30 shrink-0"
+              >
+                {isGeneratingFix ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Diffing Safe Patch...
+                  </>
+                ) : (
+                  <>
+                    <GitCompare className="w-3.5 h-3.5" />
+                    Preview Safe Fix Diff
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Feature 12: Safe Fix Diff Preview Modal */}
+      <SafeFixModal
+        isOpen={showSafeFixModal}
+        data={safeFixData}
+        onClose={() => setShowSafeFixModal(false)}
+        onApplyFix={handleApplyFix}
+        title="Safe Fix Suggestions with Diff Preview"
+      />
+
+      {/* In-Editor Quick Prompt-to-Code Modal */}
+      {showPromptModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 shadow-2xl space-y-4 animate-in fade-in duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Generate Code from Prompt</h3>
+                  <p className="text-[11px] text-slate-400">Describe the feature or component you want to generate</p>
+                </div>
+              </div>
+              <button onClick={() => setShowPromptModal(false)} className="text-slate-400 hover:text-white transition">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <textarea
+                rows={4}
+                value={quickPromptText}
+                onChange={(e) => setQuickPromptText(e.target.value)}
+                placeholder="e.g. Write a secure FastAPI endpoint for user registration with Argon2 password hashing and Pydantic validation..."
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-sans leading-relaxed"
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-[11px] text-slate-500">
+                Target Language: <span className="font-mono text-indigo-400 uppercase font-semibold">{language}</span>
+              </span>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPromptModal(false)}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 text-slate-400 hover:text-white border border-slate-800 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!quickPromptText.trim() || isPromptGenerating}
+                  onClick={handleGeneratePromptIntoEditor}
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 shadow-lg shadow-indigo-600/30 transition"
+                >
+                  {isPromptGenerating ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      Generate & Insert
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

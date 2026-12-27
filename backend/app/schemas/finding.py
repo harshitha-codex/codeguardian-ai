@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
 from datetime import datetime
+
+from pydantic import BaseModel
+
 
 class FindingResponse(BaseModel):
     id: str
@@ -14,33 +15,34 @@ class FindingResponse(BaseModel):
     severity: str
     category: str
     rule_id: str
-    cwe_id: Optional[str] = None
-    owasp_category: Optional[str] = None
+    cwe_id: str | None = None
+    owasp_category: str | None = None
     message: str
-    snippet: Optional[str] = None
+    snippet: str | None = None
     engine: str
-    risk_score: Optional[int] = 50
-    risk_tier: Optional[str] = "MEDIUM"
-    risk_rationale: Optional[str] = None
-    risk_factors: Optional[List[str]] = None
-    plain_explanation: Optional[str] = None
-    suggested_patch: Optional[str] = None
-    validation_test: Optional[str] = None
-    ai_confidence: Optional[int] = None
+    risk_score: int | None = 50
+    risk_tier: str | None = "MEDIUM"
+    risk_rationale: str | None = None
+    risk_factors: list[str] | None = None
+    plain_explanation: str | None = None
+    suggested_patch: str | None = None
+    validation_test: str | None = None
+    ai_confidence: int | None = None
     is_suppressed: bool
     created_at: datetime
 
     class Config:
         from_attributes = True
 
+
 class FindingFilter(BaseModel):
-    severity: Optional[List[str]] = None
-    category: Optional[List[str]] = None
-    file_path: Optional[str] = None
-    rule_id: Optional[str] = None
-    search: Optional[str] = None
+    severity: list[str] | None = None
+    category: list[str] | None = None
+    file_path: str | None = None
+    rule_id: str | None = None
+    search: str | None = None
+
 
 class RemediationPatchApply(BaseModel):
-    custom_patch: Optional[str] = None
-    commit_message: Optional[str] = "Apply CodeGuardian AI automated fix"
-
+    custom_patch: str | None = None
+    commit_message: str | None = "Apply CodeGuardian AI automated fix"

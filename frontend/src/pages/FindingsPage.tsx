@@ -11,10 +11,12 @@ import {
   X, 
   Terminal, 
   ShieldCheck, 
-  Code
+  Code,
+  GitCompare
 } from 'lucide-react';
-import type { Finding, Project } from '../types';
+import type { Finding, Project, SafeFixDiffData } from '../types';
 import { apiRequest } from '../api/client';
+import { SafeFixModal } from '../components/SafeFixModal';
 
 interface FindingsPageProps {
   project: Project | null;
@@ -45,6 +47,24 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
     confidence: number;
   } | null>(null);
   const [copiedPatch, setCopiedPatch] = useState<boolean>(false);
+
+  // Safe Fix Modal state
+  const [safeFixData, setSafeFixData] = useState<SafeFixDiffData | null>(null);
+  const [showSafeFixModal, setShowSafeFixModal] = useState<boolean>(false);
+  const [isFixLoading, setIsFixLoading] = useState<boolean>(false);
+
+  const handlePreviewSafeFix = async (finding: Finding) => {
+    setIsFixLoading(true);
+    try {
+      const data = await apiRequest<SafeFixDiffData>(`/findings/${finding.id}/safe-fix`);
+      setSafeFixData(data);
+      setShowSafeFixModal(true);
+    } catch (err: any) {
+      alert(err.message || 'Failed to generate safe fix diff');
+    } finally {
+      setIsFixLoading(false);
+    }
+  };
 
   useEffect(() => {
     loadFindings();
@@ -344,6 +364,16 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
                   </button>
 
                   <button
+                    onClick={() => handlePreviewSafeFix(finding)}
+                    disabled={isFixLoading}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1.5"
+                    title="View automated before-and-after diff proposal"
+                  >
+                    <GitCompare className="w-3.5 h-3.5 text-emerald-400" />
+                    Safe Fix Diff
+                  </button>
+
+                  <button
                     onClick={() => handleOpenAiDrawer(finding)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-1.5"
                   >
@@ -454,6 +484,15 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
                         <code>{aiData.patch}</code>
                       </pre>
                     </div>
+
+                    <button
+                      onClick={() => handlePreviewSafeFix(selectedFinding)}
+                      disabled={isFixLoading}
+                      className="mt-3 w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 transition flex items-center justify-center gap-2 shadow"
+                    >
+                      <GitCompare className="w-4 h-4 text-emerald-400" />
+                      Open Interactive Before & After Diff Preview
+                    </button>
                   </div>
 
                   {/* Validation Unit Test Section */}
@@ -482,6 +521,13 @@ export const FindingsPage: React.FC<FindingsPageProps> = ({ project }) => {
           </div>
         </div>
       )}
+      {/* Safe Fix Suggestions Diff Preview Modal */}
+      <SafeFixModal
+        isOpen={showSafeFixModal}
+        data={safeFixData}
+        onClose={() => setShowSafeFixModal(false)}
+        title={`Safe Fix Proposal: ${safeFixData?.file_name || 'Vulnerability'}`}
+      />
     </div>
   );
 };

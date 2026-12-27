@@ -1,13 +1,14 @@
 import csv
 import io
 import json
-from typing import List, Dict, Any
-from app.models.run import AnalysisRun
+
 from app.models.finding import Finding
+from app.models.run import AnalysisRun
+
 
 class ReportService:
     @staticmethod
-    def generate_json_report(run: AnalysisRun, findings: List[Finding]) -> str:
+    def generate_json_report(run: AnalysisRun, findings: list[Finding]) -> str:
         report_data = {
             "platform": "CodeGuardian AI",
             "version": "1.0.0",
@@ -26,7 +27,7 @@ class ReportService:
                 "info": run.info_count,
                 "duration_ms": run.duration_ms,
                 "active_languages": run.active_languages,
-                "analyzer_versions": run.analyzer_versions
+                "analyzer_versions": run.analyzer_versions,
             },
             "findings": [
                 {
@@ -47,41 +48,54 @@ class ReportService:
                     "plain_explanation": f.plain_explanation,
                     "suggested_patch": f.suggested_patch,
                     "validation_test": f.validation_test,
-                    "ai_confidence": f.ai_confidence
+                    "ai_confidence": f.ai_confidence,
                 }
                 for f in findings
-            ]
+            ],
         }
         return json.dumps(report_data, indent=2)
 
     @staticmethod
-    def generate_csv_report(run: AnalysisRun, findings: List[Finding]) -> str:
+    def generate_csv_report(run: AnalysisRun, findings: list[Finding]) -> str:
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow([
-            "Finding ID", "File Path", "Line", "Severity", "Category", 
-            "Rule ID", "CWE", "OWASP", "Message", "Engine", "Snippet"
-        ])
+        writer.writerow(
+            [
+                "Finding ID",
+                "File Path",
+                "Line",
+                "Severity",
+                "Category",
+                "Rule ID",
+                "CWE",
+                "OWASP",
+                "Message",
+                "Engine",
+                "Snippet",
+            ]
+        )
 
         for f in findings:
-            writer.writerow([
-                f.id,
-                f.file_path,
-                f.line_start,
-                f.severity,
-                f.category,
-                f.rule_id,
-                f.cwe_id or "N/A",
-                f.owasp_category or "N/A",
-                f.message,
-                f.engine,
-                f.snippet or ""
-            ])
+            writer.writerow(
+                [
+                    f.id,
+                    f.file_path,
+                    f.line_start,
+                    f.severity,
+                    f.category,
+                    f.rule_id,
+                    f.cwe_id or "N/A",
+                    f.owasp_category or "N/A",
+                    f.message,
+                    f.engine,
+                    f.snippet or "",
+                ]
+            )
 
         return output.getvalue()
 
     @staticmethod
-    def generate_html_report(run: AnalysisRun, findings: List[Finding]) -> str:
+    def generate_html_report(run: AnalysisRun, findings: list[Finding]) -> str:
         findings_rows = ""
         for f in findings:
             badge_color = {
@@ -89,7 +103,7 @@ class ReportService:
                 "HIGH": "#f97316",
                 "MEDIUM": "#eab308",
                 "LOW": "#3b82f6",
-                "INFO": "#64748b"
+                "INFO": "#64748b",
             }.get(f.severity.upper(), "#64748b")
 
             findings_rows += f"""
@@ -97,7 +111,7 @@ class ReportService:
                 <td style="padding: 12px; font-family: monospace; color: #cbd5e1;">{f.file_path}:{f.line_start}</td>
                 <td style="padding: 12px;"><span style="background-color: {badge_color}20; color: {badge_color}; border: 1px solid {badge_color}40; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: bold;">{f.severity}</span></td>
                 <td style="padding: 12px; font-size: 12px; color: #94a3b8;">{f.category}</td>
-                <td style="padding: 12px; font-weight: 500; color: #f8fafc;">{f.message}<div style="font-size: 11px; color: #64748b; margin-top: 4px;">{f.cwe_id or ''} • {f.rule_id}</div></td>
+                <td style="padding: 12px; font-weight: 500; color: #f8fafc;">{f.message}<div style="font-size: 11px; color: #64748b; margin-top: 4px;">{f.cwe_id or ""} • {f.rule_id}</div></td>
             </tr>
             """
 
@@ -125,7 +139,7 @@ class ReportService:
             <div style="color: #94a3b8; font-size: 13px; margin-top: 4px;">Run Identifier: {run.run_number} • Trigger: {run.trigger_type}</div>
         </div>
         <div style="text-align: right; color: #94a3b8; font-size: 13px;">
-            Generated: {run.completed_at.strftime('%Y-%m-%d %H:%M:%S UTC') if run.completed_at else 'In Progress'}
+            Generated: {run.completed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if run.completed_at else "In Progress"}
         </div>
     </div>
 
@@ -166,5 +180,5 @@ class ReportService:
 </html>"""
         return html
 
-report_service = ReportService()
 
+report_service = ReportService()

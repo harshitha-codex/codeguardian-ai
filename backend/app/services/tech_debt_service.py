@@ -1,8 +1,10 @@
-from typing import Dict, Any, List
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
-from app.models.run import AnalysisRun
+from typing import Any
+
 from app.models.finding import Finding
+from app.models.run import AnalysisRun
+from sqlalchemy import desc
+from sqlalchemy.orm import Session
+
 
 class TechnicalDebtService:
     """
@@ -13,14 +15,14 @@ class TechnicalDebtService:
 
     SEVERITY_MINUTES = {
         "CRITICAL": 120,  # 2.0 hrs
-        "HIGH": 60,       # 1.0 hr
-        "MEDIUM": 30,     # 0.5 hr
-        "LOW": 15,        # 0.25 hr
-        "INFO": 5         # 0.08 hr
+        "HIGH": 60,  # 1.0 hr
+        "MEDIUM": 30,  # 0.5 hr
+        "LOW": 15,  # 0.25 hr
+        "INFO": 5,  # 0.08 hr
     }
 
     @classmethod
-    def calculate_project_debt(cls, db: Session, project_id: str) -> Dict[str, Any]:
+    def calculate_project_debt(cls, db: Session, project_id: str) -> dict[str, Any]:
         runs = (
             db.query(AnalysisRun)
             .filter(AnalysisRun.project_id == project_id)
@@ -44,9 +46,9 @@ class TechnicalDebtService:
                     "security_debt_hours": 0.0,
                     "architecture_hours": 0.0,
                     "code_smell_hours": 0.0,
-                    "style_hours": 0.0
+                    "style_hours": 0.0,
                 },
-                "remediation_roadmap": []
+                "remediation_roadmap": [],
             }
 
         latest_run = runs[0]
@@ -82,8 +84,13 @@ class TechnicalDebtService:
         resolved_count = 0
 
         if previous_run:
-            prev_findings = db.query(Finding).filter(Finding.run_id == previous_run.id).all()
-            prev_minutes = sum(cls.SEVERITY_MINUTES.get(pf.severity.upper(), 15) for pf in prev_findings)
+            prev_findings = (
+                db.query(Finding).filter(Finding.run_id == previous_run.id).all()
+            )
+            prev_minutes = sum(
+                cls.SEVERITY_MINUTES.get(pf.severity.upper(), 15)
+                for pf in prev_findings
+            )
             prev_hours = round(prev_minutes / 60.0, 1)
 
             latest_fps = {f.fingerprint for f in findings}
@@ -115,13 +122,13 @@ class TechnicalDebtService:
 
         # Prioritized remediation roadmap (sort top 5 highest impact items)
         sorted_findings = sorted(
-            findings, 
+            findings,
             key=lambda x: (
-                x.severity == "CRITICAL", 
-                x.severity == "HIGH", 
-                getattr(x, "risk_score", 50)
-            ), 
-            reverse=True
+                x.severity == "CRITICAL",
+                x.severity == "HIGH",
+                getattr(x, "risk_score", 50),
+            ),
+            reverse=True,
         )
 
         roadmap = [
@@ -132,9 +139,11 @@ class TechnicalDebtService:
                 "rule_id": f.rule_id,
                 "message": f.message,
                 "severity": f.severity,
-                "debt_hours": round(cls.SEVERITY_MINUTES.get(f.severity.upper(), 15) / 60.0, 2),
+                "debt_hours": round(
+                    cls.SEVERITY_MINUTES.get(f.severity.upper(), 15) / 60.0, 2
+                ),
                 "risk_score": getattr(f, "risk_score", 50),
-                "suggested_action": f.plain_explanation or f.message
+                "suggested_action": f.plain_explanation or f.message,
             }
             for f in sorted_findings[:5]
         ]
@@ -153,10 +162,10 @@ class TechnicalDebtService:
                 "security_debt_hours": round(sec_minutes / 60.0, 1),
                 "architecture_hours": round(arch_minutes / 60.0, 1),
                 "code_smell_hours": round(smell_minutes / 60.0, 1),
-                "style_hours": round(style_minutes / 60.0, 1)
+                "style_hours": round(style_minutes / 60.0, 1),
             },
-            "remediation_roadmap": roadmap
+            "remediation_roadmap": roadmap,
         }
 
-tech_debt_service = TechnicalDebtService()
 
+tech_debt_service = TechnicalDebtService()

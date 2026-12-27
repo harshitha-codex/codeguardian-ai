@@ -7,7 +7,6 @@ import {
   Database, 
   History, 
   Sparkles, 
-  Image, 
   Activity, 
   ChevronRight, 
   Zap
@@ -60,7 +59,7 @@ export const LandingPage: React.FC = () => {
           
           <p className="text-base sm:text-lg text-slate-400 max-w-3xl mx-auto mb-10 leading-relaxed">
             Eliminate software defects and security vulnerabilities with real multi-engine static analysis 
-            (Ruff, Bandit, SQLFluff, and Secret Scanner), zero double-counting quality scoring, screenshot-to-code synthesis, and contextual AI remediation.
+            (Ruff, Bandit, SQLFluff, and Secret Scanner), zero double-counting quality scoring, prompt-to-code generation, and contextual AI remediation.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -122,11 +121,11 @@ export const LandingPage: React.FC = () => {
 
           <div className="p-6 rounded-xl bg-slate-900/40 border border-slate-800/80 hover:border-slate-700 transition">
             <div className="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-4">
-              <Image className="w-5 h-5" />
+              <Sparkles className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-semibold text-white mb-2">Screenshot-to-Code Engine</h3>
+            <h3 className="text-base font-semibold text-white mb-2">Prompt-to-Code Generator</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Upload UI mockups or screenshots to reconstruct clean React + TypeScript + Tailwind components with live sandbox preview and ZIP export.
+              Transform natural language prompts into defensibly secure production-grade source code, complete with companion unit tests and security notes.
             </p>
           </div>
 
