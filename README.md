@@ -1,11 +1,16 @@
 # CodeGuardian AI: Intelligent Code Quality and MLOps Platform
 
-[![Architecture: Production Full-Stack](https://img.shields.io/badge/Architecture-Full--Stack%20FastAPI%20%2B%20React-indigo.svg)](file:///c:/Users/aksha/OneDrive/Desktop/Project)
+**Live Demo:** https://codeguardian-ai-mxtu.onrender.com  
+**API Docs:** https://codeguardian-ai-mxtu.onrender.com/docs  
+**GitHub Repository:** https://github.com/harshitha-codex/codeguardian-ai
+
+[![Live Demo: Render](https://img.shields.io/badge/Live%20Demo-Render-46e3b7.svg)](https://codeguardian-ai-mxtu.onrender.com)
+[![Architecture: Production Full-Stack](https://img.shields.io/badge/Architecture-Full--Stack%20FastAPI%20%2B%20React-indigo.svg)](https://github.com/harshitha-codex/codeguardian-ai)
 [![Python: 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](https://python.org)
-[![React: 18 + TS](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TypeScript%20%2B%20Tailwind-61dafb.svg)](file:///c:/Users/aksha/OneDrive/Desktop/Project/frontend)
-[![Tests: 11 Passed](https://img.shields.io/badge/Tests-11%20Passed%20(1.93s)-emerald.svg)](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests)
-[![Security: Argon2id + PyJWT](https://img.shields.io/badge/Security-Argon2id%20%2B%20PyJWT-emerald.svg)](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/app/core/security.py)
-[![Analyzers: Ruff + Bandit + SQLFluff](https://img.shields.io/badge/Engines-Ruff%20%7C%20Bandit%20%7C%20SQLFluff-violet.svg)](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/app/services/analyzers)
+[![React: 18 + TS](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TypeScript%20%2B%20Tailwind-61dafb.svg)](https://github.com/harshitha-codex/codeguardian-ai/tree/main/frontend)
+[![Tests: 11 Passed](https://img.shields.io/badge/Tests-11%20Passed%20(1.93s)-emerald.svg)](https://github.com/harshitha-codex/codeguardian-ai/tree/main/backend/tests)
+[![Security: Argon2id + PyJWT](https://img.shields.io/badge/Security-Argon2id%20%2B%20PyJWT-emerald.svg)](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/app/core/security.py)
+[![Analyzers: Ruff + Bandit + SQLFluff](https://img.shields.io/badge/Engines-Ruff%20%7C%20Bandit%20%7C%20SQLFluff-violet.svg)](https://github.com/harshitha-codex/codeguardian-ai/tree/main/backend/app/services/analyzers)
 
 ---
 
@@ -217,17 +222,17 @@ pytest backend/tests -v
 ### Test Verification Matrix
 | Test Name | File | Result | Duration |
 | :--- | :--- | :---: | :---: |
-| `test_python_syntax_and_security` | [`test_analyzers.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_analyzers.py#L8) | **PASSED** | 0.42s |
-| `test_secret_detection_and_redaction` | [`test_analyzers.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_analyzers.py#L22) | **PASSED** | 0.02s |
-| `test_sql_injection_detection` | [`test_analyzers.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_analyzers.py#L35) | **PASSED** | 0.03s |
-| `test_javascript_analyzer` | [`test_analyzers.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_analyzers.py#L48) | **PASSED** | 0.01s |
-| `test_argon2id_hashing` | [`test_auth.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_auth.py#L11) | **PASSED** | 0.05s |
-| `test_user_registration_and_login` | [`test_auth.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_auth.py#L18) | **PASSED** | 0.08s |
-| `test_report_generation` | [`test_features.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_features.py#L12) | **PASSED** | 0.02s |
-| `test_scoring_deduplication_and_penalty`| [`test_features.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_features.py#L35) | **PASSED** | 0.01s |
-| `test_screenshot_to_code_generation` | [`test_features.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_features.py#L65) | **PASSED** | 0.12s |
-| `test_export_project_zip` | [`test_features.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_features.py#L76) | **PASSED** | 0.04s |
-| `test_time_travel_diff_calculation` | [`test_features.py`](file:///c:/Users/aksha/OneDrive/Desktop/Project/backend/tests/test_features.py#L88) | **PASSED** | 0.02s |
+| `test_python_syntax_and_security` | [`test_analyzers.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_analyzers.py#L8) | **PASSED** | 0.42s |
+| `test_secret_detection_and_redaction` | [`test_analyzers.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_analyzers.py#L22) | **PASSED** | 0.02s |
+| `test_sql_injection_detection` | [`test_analyzers.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_analyzers.py#L35) | **PASSED** | 0.03s |
+| `test_javascript_analyzer` | [`test_analyzers.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_analyzers.py#L48) | **PASSED** | 0.01s |
+| `test_argon2id_hashing` | [`test_auth.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_auth.py#L11) | **PASSED** | 0.05s |
+| `test_user_registration_and_login` | [`test_auth.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_auth.py#L18) | **PASSED** | 0.08s |
+| `test_report_generation` | [`test_features.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_features.py#L12) | **PASSED** | 0.02s |
+| `test_scoring_deduplication_and_penalty`| [`test_features.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_features.py#L35) | **PASSED** | 0.01s |
+| `test_screenshot_to_code_generation` | [`test_features.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_features.py#L65) | **PASSED** | 0.12s |
+| `test_export_project_zip` | [`test_features.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_features.py#L76) | **PASSED** | 0.04s |
+| `test_time_travel_diff_calculation` | [`test_features.py`](https://github.com/harshitha-codex/codeguardian-ai/blob/main/backend/tests/test_features.py#L88) | **PASSED** | 0.02s |
 | **Total** | **11 tests** | **100% PASS** | **1.93s** |
 
 ---
