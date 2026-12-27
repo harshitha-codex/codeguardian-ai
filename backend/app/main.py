@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -12,9 +13,11 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.models import *  # Register models
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 
 def _auto_migrate_sqlite():
@@ -111,15 +114,38 @@ def health_check():
     }
 
 
-@app.get("/")
-def root():
-    return {
-        "message": f"Welcome to {settings.PROJECT_NAME} API. Visit /docs for OpenAPI documentation.",
-        "health": "/health",
-        "docs": "/docs",
-        "redoc": "/redoc",
-        "openapi": "/openapi.json",
-    }
+SERVE_CLIENT = os.getenv("SERVE_CLIENT", "false").lower() == "true"
+FRONTEND_DIST = Path(
+    os.getenv("FRONTEND_DIST", str(BACKEND_DIR.parent / "frontend" / "dist"))
+).resolve()
+_INDEX_FILE = FRONTEND_DIST / "index.html"
+_SERVE_SPA = SERVE_CLIENT and _INDEX_FILE.is_file()
+
+if _SERVE_SPA:
+    _assets_dir = FRONTEND_DIST / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="API endpoint not found")
+        if full_path:
+            candidate = (FRONTEND_DIST / full_path).resolve()
+            if candidate.is_relative_to(FRONTEND_DIST) and candidate.is_file():
+                return FileResponse(str(candidate))
+        return FileResponse(str(_INDEX_FILE))
+else:
+
+    @app.get("/")
+    def root():
+        return {
+            "message": f"Welcome to {settings.PROJECT_NAME} API. Visit /docs for OpenAPI documentation.",
+            "health": "/health",
+            "docs": "/docs",
+            "redoc": "/redoc",
+            "openapi": "/openapi.json",
+        }
 
 
 if __name__ == "__main__":

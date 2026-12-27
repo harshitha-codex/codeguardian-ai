@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: codeguardian-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SERVE_CLIENT
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
